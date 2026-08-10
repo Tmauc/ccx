@@ -19,10 +19,17 @@ export interface Rule {
   profile: string;
 }
 
+// Pool: a virtual account grouping several profiles, rotated by policy.
+export interface Pool {
+  name: string;
+  members: string[];
+}
+
 export interface Registry {
   profiles: Record<string, Profile>;
   defaultProfile?: string;
   rules?: Rule[];
+  pools?: Pool[];
 }
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
@@ -41,7 +48,12 @@ export function loadRegistry(): Registry {
   if (!existsSync(REGISTRY_PATH)) return { profiles: {} };
   try {
     const raw = JSON.parse(readFileSync(REGISTRY_PATH, "utf8"));
-    return { profiles: raw.profiles ?? {}, defaultProfile: raw.defaultProfile, rules: raw.rules ?? [] };
+    return {
+      profiles: raw.profiles ?? {},
+      defaultProfile: raw.defaultProfile,
+      rules: raw.rules ?? [],
+      pools: raw.pools ?? [],
+    };
   } catch (e) {
     throw new Error(`Cannot read registry (${REGISTRY_PATH}): ${(e as Error).message}`);
   }

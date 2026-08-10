@@ -16,6 +16,7 @@ import {
   cmdRule,
 } from "./commands";
 import { cmdTmux } from "./tmux";
+import { cmdRun, cmdPool } from "./pool";
 
 const HELP = `${c.bold("ccx")} — Claude Context eXchange ${c.dim("(multi-account Claude Code, any terminal)")}
 
@@ -34,13 +35,16 @@ ${c.bold("COMMANDS")}
   ${c.cyan("sessions")} [--account X]   List sessions across all accounts [--all]
   ${c.cyan("resume")} [<sessionId>]     Resume a session (auto-binds the right account)
   ${c.cyan("tmux")} [<profile>...]      tmux dashboard: default account, or the ones passed as args
+  ${c.cyan("pool")} list|add|rm         Manage account pools (rotation for automation)
+  ${c.cyan("run")} <pool> [-- ...]      Headless run with rate-limit-aware rotation
 
 ${c.bold("EXAMPLES")}
   ${c.dim("# Terminal 1")}   ccx use work
   ${c.dim("# Terminal 2")}   ccx use personal     ${c.dim("(both in parallel, isolated)")}
   ccx use work -- --model opus
   ccx rule add ~/work/acme work
-  ccx sessions --account personal
+  ccx pool add bots bot-a bot-b bot-c
+  ccx run bots -- "summarize this repo"
   ccx resume
 `;
 
@@ -74,6 +78,11 @@ async function main() {
     case "rule":
     case "rules":
       return cmdRule(reg, args);
+    case "pool":
+    case "pools":
+      return cmdPool(reg, args);
+    case "run":
+      return cmdRun(reg, args);
     case undefined:
     case "help":
     case "-h":

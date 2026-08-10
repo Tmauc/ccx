@@ -89,6 +89,8 @@ ccx use                         # no profile -> resolves from the current dir, t
 | `ccx sessions [--account X] [--all]` | Cross-account sessions |
 | `ccx resume [<sessionId>]` | Resume a session (auto-bind) |
 | `ccx tmux [<profile>...]` | tmux dashboard: default account, or the ones passed as args |
+| `ccx pool list\|add\|rm` | Manage account pools (rotation for automation) |
+| `ccx run <pool> [-- ...]` | Headless run with rate-limit-aware rotation |
 
 ## tmux
 
@@ -106,6 +108,22 @@ type it. Pane border colored per account, with **email + plan**. Secrets come fr
 To **leave** the dashboard without closing anything: detach with `Ctrl-b d`
 (`ccx tmux` re-attaches everything intact). `exit` closes the current account window.
 
+## Pools & rotation (automation)
+
+For automation workloads, group several accounts into a **pool** and let `ccx`
+rotate across them. When a member hits a rate limit, `run` rotates to the next
+one; members are picked least-recently-used and skipped while in cooldown.
+
+```sh
+ccx pool add bots bot-a bot-b bot-c
+ccx pool list                       # per-member state: uses, last used, cooldown
+ccx run bots -- "summarize this repo"   # headless (auto -p), rotates on rate limit
+ccx use bots                            # interactive: picks the least-recently-used member
+```
+
+Rate-limit detection is **best-effort** (heuristic on claude's output). Runtime
+state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
+
 ## Files
 
 - Registry: `~/.config/ccx/profiles.json`
@@ -117,8 +135,8 @@ To **leave** the dashboard without closing anything: detach with `Ctrl-b d`
 - ✅ **Phase 0–1** — profiles, `use`, `accounts`, `sessions`, `resume`.
 - ✅ **Phase 2** — tmux orchestration: one window/pane per account + colored border.
 - ✅ **Phase 3** — path routing ("this repo → this account"), `which`, `rule`.
-- **Phase 3b** — policy layer: rate-limit-aware rotation, quota dashboards (needs runtime signals).
-- **Phase 4** — TUI (Ink).
+- ✅ **Phase 3b** — account pools + rate-limit-aware rotation (`pool`, `run`).
+- **Phase 4** — TUI (Ink); richer quota/usage dashboards.
 
 ## License
 

@@ -12,10 +12,12 @@ import {
   PROFILES_ROOT,
   REGISTRY_PATH,
 } from "./config";
-import { buildChildEnv } from "./env";
+import { buildChildEnv, claudeBin } from "./env";
 import { getIdentity } from "./identity";
 import { listSessions, findOwner, type SessionInfo } from "./sessions";
 import { resolveAccount } from "./routing";
+import { getPool, pickPoolMember } from "./pool";
+import { loadState, saveState, recordUse } from "./state";
 import { c, table, relTime, truncate } from "./ui";
 
 function die(msg: string): never {
@@ -30,7 +32,7 @@ function ensureDir(profile: Profile): void {
 // Launch `claude` inheriting the current terminal ("exec") on the profile's account.
 async function execClaude(profile: Profile, args: string[]): Promise<number> {
   ensureDir(profile);
-  const proc = Bun.spawn(["claude", ...args], {
+  const proc = Bun.spawn([claudeBin(), ...args], {
     env: buildChildEnv(profile),
     stdio: ["inherit", "inherit", "inherit"],
   });
@@ -139,9 +141,19 @@ export async function cmdUse(reg: Registry, args: string[]): Promise<void> {
     claudeArgs = first === "--" ? args.slice(1) : [];
     console.error(c.dim(`→ claude on "${profile.name}" (${r.reason})`));
   } else {
-    profile = getProfile(reg, first);
     claudeArgs = args[1] === "--" ? args.slice(2) : args.slice(1);
-    console.error(c.dim(`→ claude on "${profile.name}" (${profile.dir})`));
+    const pool = getPool(reg, first);
+    if (pool) {
+      const name = pickPoolMember(reg, pool);
+      profile = getProfile(reg, name);
+      const st = loadState();
+      recordUse(st, name);
+      saveState(st);
+      console.error(c.dim(`→ claude on "${name}" (pool "${first}")`));
+    } else {
+      profile = getProfile(reg, first);
+      console.error(c.dim(`→ claude on "${profile.name}" (${profile.dir})`));
+    }
   }
   process.exit(await execClaude(profile, claudeArgs));
 }

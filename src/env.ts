@@ -35,6 +35,12 @@ export function loadProfileEnv(profile: Profile): Record<string, string> {
   return out;
 }
 
+// The claude binary to invoke. Overridable via CCX_CLAUDE_BIN (useful for tests
+// and for pinning a specific install).
+export function claudeBin(): string {
+  return process.env.CCX_CLAUDE_BIN || "claude";
+}
+
 export function buildChildEnv(profile: Profile): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
