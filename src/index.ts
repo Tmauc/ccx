@@ -19,6 +19,7 @@ import { cmdTmux } from "./tmux";
 import { cmdRun, cmdPool } from "./pool";
 import { cmdUi } from "./tui";
 import { cmdMcp } from "./mcp";
+import { cmdSkill } from "./skills";
 
 const HELP = `${c.bold("ccx")} — Claude Context eXchange ${c.dim("(multi-account Claude Code, any terminal)")}
 
@@ -36,6 +37,7 @@ ${c.bold("COMMANDS")}
   ${c.cyan("which")}                    Which account applies to the current dir (and why)
   ${c.cyan("rule")} list|add|rm         Routing rules "path → account"
   ${c.cyan("mcp")} list|edit|import     Layered MCP: shared + per-profile servers
+  ${c.cyan("skill")} list|add|rm|sync   Layered skills: shared vs per-profile (symlinks)
   ${c.cyan("sessions")} [--account X]   List sessions across all accounts [--all]
   ${c.cyan("resume")} [<sessionId>]     Resume a session (auto-binds the right account)
   ${c.cyan("tmux")} [<profile>...]      tmux dashboard: default account, or the ones passed as args
@@ -92,6 +94,9 @@ async function main() {
       return cmdUi(reg);
     case "mcp":
       return cmdMcp(reg, args);
+    case "skill":
+    case "skills":
+      return cmdSkill(reg, args);
     case undefined:
     case "help":
     case "-h":

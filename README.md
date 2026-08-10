@@ -107,6 +107,24 @@ ccx mcp edit personal               # edit the personal layer
 Then `ccx use <profile>` / `resume` / `run` automatically launch claude with
 `--mcp-config shared.json <profile>.json`.
 
+## Shared & per-profile skills
+
+Same idea as MCP, but skills must physically live in a profile's `skills/`
+directory, so `ccx` **symlinks** a single canonical source into the profiles in
+scope. A skill can be shared with everyone or scoped to one account.
+
+```sh
+ccx skill add ~/.claude/skills/my-helper                 # shared with all profiles
+ccx skill add ~/dev/secret-skill --profiles personal     # only on personal
+ccx skill add ~/dev/team-tool --profiles work,automation # a subset
+ccx skill list
+ccx skill sync            # re-materialize symlinks (also runs on add/rm)
+ccx skill rm my-helper
+```
+
+ccx **owns the symlinks** under each profile's `skills/` — real skill directories
+you put there yourself are never touched.
+
 ## Routing: "this repo → this account"
 
 Map a path to an account. First matching rule wins; otherwise the default account.
@@ -134,6 +152,7 @@ ccx use                         # no profile -> resolves from the current dir, t
 | `ccx which` | Which account applies to the current dir, and why |
 | `ccx rule list\|add\|rm` | Manage routing rules |
 | `ccx mcp list\|edit\|import\|strict` | Layered MCP: shared + per-profile servers |
+| `ccx skill list\|add\|rm\|sync` | Layered skills: shared vs per-profile (symlinks) |
 | `ccx sessions [--account X] [--all]` | Cross-account sessions |
 | `ccx resume [<sessionId>]` | Resume a session (auto-bind) |
 | `ccx tmux [<profile>...]` | tmux dashboard: default account, or the ones passed as args |
@@ -186,7 +205,8 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 - ✅ **Phase 3b** — account pools + rate-limit-aware rotation (`pool`, `run`).
 - ✅ **Phase 4** — interactive TUI (`ui`), zero-dependency raw-ANSI.
 - ✅ **Phase 5** — layered MCP: shared + per-profile servers (`mcp`), injected at launch.
-- **Next** — layered skills (shared vs per-profile, via symlink / `--plugin-dir`); quota dashboards.
+- ✅ **Phase 6** — layered skills: shared vs per-profile (`skill`), via symlinks.
+- **Next** — layered plugins/settings; quota dashboards.
 
 ## License
 

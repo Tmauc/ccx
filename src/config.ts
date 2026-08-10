@@ -25,12 +25,20 @@ export interface Pool {
   members: string[];
 }
 
+// Skill entry: a source skill directory, symlinked into the profiles in scope.
+export interface SkillEntry {
+  name: string;
+  source: string; // path to the skill directory (supports ~)
+  profiles?: string[]; // profile names; empty/undefined/["*"] = shared with all
+}
+
 export interface Registry {
   profiles: Record<string, Profile>;
   defaultProfile?: string;
   rules?: Rule[];
   pools?: Pool[];
   mcp?: { strict?: boolean };
+  skills?: SkillEntry[];
 }
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
@@ -55,6 +63,7 @@ export function loadRegistry(): Registry {
       rules: raw.rules ?? [],
       pools: raw.pools ?? [],
       mcp: raw.mcp,
+      skills: raw.skills ?? [],
     };
   } catch (e) {
     throw new Error(`Cannot read registry (${REGISTRY_PATH}): ${(e as Error).message}`);
