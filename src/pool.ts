@@ -13,6 +13,7 @@ import {
   cooldownRemaining,
   type State,
 } from "./state";
+import { mcpArgs } from "./mcp";
 import { c, table, relTime } from "./ui";
 
 const RL_RE = /rate.?limit|usage limit|too many requests|\b429\b|overloaded|quota exceeded/i;
@@ -73,7 +74,7 @@ export async function cmdRun(reg: Registry, args: string[]): Promise<void> {
     const profile = getProfile(reg, name);
     console.error(c.dim(`→ run on "${name}" (${i + 1}/${order.length})`));
 
-    const proc = Bun.spawn([bin, ...claudeArgs], {
+    const proc = Bun.spawn([bin, ...mcpArgs(reg, name), ...claudeArgs], {
       env: buildChildEnv(profile),
       stdin: "inherit",
       stdout: "pipe",

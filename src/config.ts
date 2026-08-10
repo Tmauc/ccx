@@ -30,6 +30,7 @@ export interface Registry {
   defaultProfile?: string;
   rules?: Rule[];
   pools?: Pool[];
+  mcp?: { strict?: boolean };
 }
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
@@ -53,6 +54,7 @@ export function loadRegistry(): Registry {
       defaultProfile: raw.defaultProfile,
       rules: raw.rules ?? [],
       pools: raw.pools ?? [],
+      mcp: raw.mcp,
     };
   } catch (e) {
     throw new Error(`Cannot read registry (${REGISTRY_PATH}): ${(e as Error).message}`);

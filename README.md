@@ -81,6 +81,32 @@ A zero-dependency, full-screen terminal picker:
 
 No Ink/React — it renders raw ANSI, so it ships inside the single compiled binary.
 
+## Shared & per-profile MCP servers
+
+Some MCP servers you want everywhere, some only on one account (a Notion server
+signed into a *different* workspace on `personal` vs `work`). `ccx` layers them
+and injects the result at launch via claude's `--mcp-config` — it never edits
+claude's own config.
+
+```
+~/.config/ccx/mcp/shared.json      # servers shared across all profiles
+~/.config/ccx/mcp/<profile>.json   # unique to / overriding for that profile
+```
+
+- A server only in a profile file → **unique** to that profile.
+- A server in both → the profile's version **wins** (same-name override).
+- `ccx mcp strict on` → use **only** these layers, ignoring claude's other MCP config.
+
+```sh
+ccx mcp list                        # what's shared vs per-profile
+ccx mcp import ~/.claude.json       # bootstrap shared layer from an existing config
+ccx mcp edit --shared               # edit the shared layer ($EDITOR)
+ccx mcp edit personal               # edit the personal layer
+```
+
+Then `ccx use <profile>` / `resume` / `run` automatically launch claude with
+`--mcp-config shared.json <profile>.json`.
+
 ## Routing: "this repo → this account"
 
 Map a path to an account. First matching rule wins; otherwise the default account.
@@ -107,6 +133,7 @@ ccx use                         # no profile -> resolves from the current dir, t
 | `ccx use [<profile>] [-- ...]` | Launch claude; without a profile, resolve via the current dir |
 | `ccx which` | Which account applies to the current dir, and why |
 | `ccx rule list\|add\|rm` | Manage routing rules |
+| `ccx mcp list\|edit\|import\|strict` | Layered MCP: shared + per-profile servers |
 | `ccx sessions [--account X] [--all]` | Cross-account sessions |
 | `ccx resume [<sessionId>]` | Resume a session (auto-bind) |
 | `ccx tmux [<profile>...]` | tmux dashboard: default account, or the ones passed as args |
@@ -158,7 +185,8 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 - ✅ **Phase 3** — path routing ("this repo → this account"), `which`, `rule`.
 - ✅ **Phase 3b** — account pools + rate-limit-aware rotation (`pool`, `run`).
 - ✅ **Phase 4** — interactive TUI (`ui`), zero-dependency raw-ANSI.
-- **Next** — richer quota/usage dashboards; live-refreshing views.
+- ✅ **Phase 5** — layered MCP: shared + per-profile servers (`mcp`), injected at launch.
+- **Next** — layered skills (shared vs per-profile, via symlink / `--plugin-dir`); quota dashboards.
 
 ## License
 
