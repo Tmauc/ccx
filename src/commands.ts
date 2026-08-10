@@ -139,7 +139,14 @@ export async function cmdUse(reg: Registry, args: string[]): Promise<void> {
 export async function cmdLogin(reg: Registry, args: string[]): Promise<void> {
   const name = args[0];
   if (!name) die("usage: ccx login <profil>");
-  const profile = getProfile(reg, name);
+  // Auto-création : `ccx login patate` crée le profil s'il n'existe pas encore.
+  let profile = reg.profiles[name];
+  if (!profile) {
+    profile = { name, dir: join(PROFILES_ROOT, name), auth: "oauth" };
+    reg.profiles[name] = profile;
+    saveRegistry(reg);
+    console.log(c.dim(`+ profil "${name}" créé -> ${profile.dir}`));
+  }
   ensureDir(profile);
   if (profile.auth !== "oauth") {
     const envPath = join(profile.dir, ".ccx-env");
