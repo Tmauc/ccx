@@ -72,6 +72,7 @@ ccx resume <sessionId>
 | `ccx use <profil> [-- ...]` | Lance claude sur ce compte, dans ce terminal |
 | `ccx sessions [--account X] [--all]` | Sessions cross-comptes |
 | `ccx resume [<sessionId>]` | Reprend une session (rebind auto) |
+| `ccx tmux [<profil>]` | Dashboard tmux : une fenêtre par compte, shell pré-branché |
 
 ## Fichiers
 
@@ -79,9 +80,21 @@ ccx resume <sessionId>
 - Profils : `~/.claude-profiles/<nom>/` (= `CLAUDE_CONFIG_DIR`)
 - Secrets par profil : `~/.claude-profiles/<nom>/.ccx-env` (KEY=VALUE, chmod 600)
 
+## tmux
+
+```sh
+ccx tmux            # dashboard : une fenêtre par compte, shell pré-branché
+                    #   (CLAUDE_CONFIG_DIR + CCX_ACCOUNT exportés, .ccx-env chargé)
+ccx tmux pro        # ouvre une fenêtre sur "pro" (session courante si déjà sous tmux)
+```
+
+Chaque fenêtre porte le nom du compte et une bordure de pane colorée (`● <compte>`),
+pour toujours savoir où l'on tape. Les secrets viennent de `.ccx-env` (jamais en argv).
+
 ## Roadmap
 
-- **Phase 2** — orchestration tmux : une fenêtre/pane par compte + status-line.
-- **Phase 3** — routage par politique (compte par défaut par repo, rotation rate-limit pour `auto`, dashboards de quota).
+- ✅ **Phase 0–1** — profils, `use`, `accounts`, `sessions`, `resume`.
+- ✅ **Phase 2** — orchestration tmux : une fenêtre/pane par compte + bordure colorée.
+- **Phase 3** — routage par politique (compte par défaut par repo, rotation rate-limit, dashboards de quota).
 - **Phase 4** — TUI (Ink).
 - Mode **compat-cmux** : profils rangés là où le wrapper cmux les trouve aussi.

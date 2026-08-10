@@ -13,6 +13,7 @@ import {
   cmdSessions,
   cmdResume,
 } from "./commands";
+import { cmdTmux } from "./tmux";
 
 const HELP = `${c.bold("ccx")} — Claude Context eXchange ${c.dim("(multi-comptes Claude Code, tout terminal)")}
 
@@ -28,6 +29,7 @@ ${c.bold("COMMANDES")}
   ${c.cyan("use")} <profil> [-- ...]    Lance claude sur ce compte, dans CE terminal
   ${c.cyan("sessions")} [--account X]   Liste les sessions de tous les comptes [--all]
   ${c.cyan("resume")} [<sessionId>]     Reprend une session (rebind auto du bon compte)
+  ${c.cyan("tmux")} [<profil>]          Dashboard tmux : une fenêtre par compte, pré-branché
 
 ${c.bold("EXEMPLES")}
   ${c.dim("# Terminal 1")}   ccx use pro
@@ -60,6 +62,8 @@ async function main() {
       return cmdSessions(reg, args);
     case "resume":
       return cmdResume(reg, args);
+    case "tmux":
+      return cmdTmux(reg, args);
     case undefined:
     case "help":
     case "-h":
