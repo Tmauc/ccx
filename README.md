@@ -83,13 +83,18 @@ ccx resume <sessionId>
 ## tmux
 
 ```sh
-ccx tmux            # dashboard : une fenêtre par compte, shell pré-branché
-                    #   (CLAUDE_CONFIG_DIR + CCX_ACCOUNT exportés, .ccx-env chargé)
-ccx tmux pro        # ouvre une fenêtre sur "pro" (session courante si déjà sous tmux)
+ccx tmux            # dashboard avec le compte PAR DÉFAUT uniquement
+ccx tmux perso pro  # dashboard avec exactement ces comptes (une fenêtre chacun)
+ccx tmux nalo-bot   # si le dashboard existe déjà, ajoute la fenêtre manquante
 ```
 
-Chaque fenêtre porte le nom du compte et une bordure de pane colorée (`● <compte>`),
-pour toujours savoir où l'on tape. Les secrets viennent de `.ccx-env` (jamais en argv).
+Chaque fenêtre = un **shell prêt** pré-branché (`CLAUDE_CONFIG_DIR` + `CCX_ACCOUNT`
+exportés, `.ccx-env` chargé) — **rien ne tourne**, aucun `claude` lancé tant que tu ne
+le tapes pas. Bordure de pane colorée par compte, avec **email + plan**. Les secrets
+viennent de `.ccx-env` (jamais en argv).
+
+Pour **quitter** le dashboard sans rien fermer : détache avec `Ctrl-b d` (`ccx tmux`
+te ré-attache tout intact). `exit` ferme la fenêtre-compte courante.
 
 ## Roadmap
 

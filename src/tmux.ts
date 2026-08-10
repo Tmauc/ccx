@@ -1,12 +1,12 @@
 // Phase 2 — orchestration tmux.
-// `ccx tmux`            -> session "dashboard" : une fenêtre par compte, chaque
-//                          shell pré-branché sur le bon CLAUDE_CONFIG_DIR.
-// `ccx tmux <compte>`   -> ouvre une fenêtre sur ce compte (dans la session courante
-//                          si on est déjà sous tmux, sinon dans le dashboard).
+// `ccx tmux`               -> dashboard avec le compte PAR DÉFAUT uniquement.
+// `ccx tmux perso pro`     -> dashboard avec exactement ces comptes (une fenêtre chacun).
+// Si le dashboard existe déjà, on y ajoute les comptes demandés qui manquent, puis on attache.
 //
 // Chaque pane exporte CLAUDE_CONFIG_DIR + CCX_ACCOUNT et source <dir>/.ccx-env
 // (secret jamais passé en argv -> invisible dans `ps`). La bordure de pane affiche
 // le compte (coloré), l'email et le plan, pour qu'on sache toujours où l'on tape.
+// Rien ne « tourne » : chaque fenêtre est juste un shell prêt (pas de claude lancé).
 import { type Registry, type Profile, listProfiles, getProfile } from "./config";
 import { getIdentity, type Identity } from "./identity";
 import { c } from "./ui";
@@ -47,9 +47,20 @@ function hasSession(name: string): boolean {
   return tmux(["has-session", "-t", name]).code === 0;
 }
 
+function existingWindows(): Set<string> {
+  const r = tmux(["list-windows", "-t", SESSION, "-F", "#{window_name}"]);
+  return new Set(r.code === 0 && r.out ? r.out.split("\n") : []);
+}
+
 // "#" est spécial dans les formats tmux -> on l'échappe.
 function esc(s: string): string {
   return s.replace(/#/g, "##");
+}
+
+// Couleur stable par compte (position dans le registre complet).
+function colorFor(name: string, all: Profile[]): string {
+  const i = all.findIndex((p) => p.name === name);
+  return COLORS[(i < 0 ? 0 : i) % COLORS.length];
 }
 
 // Bordure : "● compte   email · plan   /chemin/courant".
@@ -65,9 +76,8 @@ function borderFormat(name: string, color: string, id?: Identity): string {
 }
 
 function styleWindow(target: string, name: string, color: string, id?: Identity): void {
-  const tgt = target ? ["-t", target] : []; // "" -> fenêtre courante
-  tmux(["set-option", "-w", ...tgt, "pane-border-status", "top"]);
-  tmux(["set-option", "-w", ...tgt, "pane-border-format", borderFormat(name, color, id)]);
+  tmux(["set-option", "-w", "-t", target, "pane-border-status", "top"]);
+  tmux(["set-option", "-w", "-t", target, "pane-border-format", borderFormat(name, color, id)]);
 }
 
 async function identityMap(profiles: Profile[]): Promise<Record<string, Identity>> {
@@ -77,16 +87,35 @@ async function identityMap(profiles: Profile[]): Promise<Record<string, Identity
   return m;
 }
 
-async function createDashboard(profiles: Profile[]): Promise<void> {
-  const ids = await identityMap(profiles);
-  const [first, ...rest] = profiles;
+// Résout la liste demandée : args explicites, sinon le compte par défaut.
+function resolveRequested(reg: Registry, args: string[]): Profile[] {
+  if (args.length) return args.map((a) => getProfile(reg, a));
+  const def = reg.defaultProfile ?? Object.keys(reg.profiles)[0];
+  if (!def) die(`Aucun profil. Lance ${c.cyan("ccx init")}.`);
+  return [getProfile(reg, def)];
+}
+
+async function createSessionWith(requested: Profile[], all: Profile[]): Promise<void> {
+  const ids = await identityMap(requested);
+  const [first, ...rest] = requested;
   tmux(["new-session", "-d", "-s", SESSION, "-n", first.name, "sh", "-c", paneCommand(first)]);
-  styleWindow(`${SESSION}:${first.name}`, first.name, COLORS[0], ids[first.name]);
-  rest.forEach((p, i) => {
+  styleWindow(`${SESSION}:${first.name}`, first.name, colorFor(first.name, all), ids[first.name]);
+  for (const p of rest) {
     tmux(["new-window", "-t", SESSION, "-n", p.name, "sh", "-c", paneCommand(p)]);
-    styleWindow(`${SESSION}:${p.name}`, p.name, COLORS[(i + 1) % COLORS.length], ids[p.name]);
-  });
-  tmux(["select-window", "-t", `${SESSION}:${first.name}`]);
+    styleWindow(`${SESSION}:${p.name}`, p.name, colorFor(p.name, all), ids[p.name]);
+  }
+}
+
+// Ajoute au dashboard existant les comptes demandés qui n'ont pas encore de fenêtre.
+async function ensureWindows(requested: Profile[], all: Profile[]): Promise<void> {
+  const existing = existingWindows();
+  const missing = requested.filter((p) => !existing.has(p.name));
+  if (!missing.length) return;
+  const ids = await identityMap(missing);
+  for (const p of missing) {
+    tmux(["new-window", "-t", SESSION, "-n", p.name, "sh", "-c", paneCommand(p)]);
+    styleWindow(`${SESSION}:${p.name}`, p.name, colorFor(p.name, all), ids[p.name]);
+  }
 }
 
 function attach(): never {
@@ -97,34 +126,20 @@ function attach(): never {
 
 export async function cmdTmux(reg: Registry, args: string[]): Promise<void> {
   if (!Bun.which("tmux")) die("tmux introuvable. Installe-le (brew install tmux).");
-  const profiles = listProfiles(reg);
-  if (!profiles.length) die(`Aucun profil. Lance ${c.cyan("ccx init")}.`);
+  const all = listProfiles(reg);
+  if (!all.length) die(`Aucun profil. Lance ${c.cyan("ccx init")}.`);
 
-  const target = args[0];
+  const requested = resolveRequested(reg, args);
+  const names = requested.map((p) => p.name).join(", ");
 
-  // ── ccx tmux <compte> ──────────────────────────────────────────────────────
-  if (target) {
-    const p = getProfile(reg, target);
-    const color = COLORS[Math.max(0, profiles.findIndex((x) => x.name === p.name)) % COLORS.length];
-    if (process.env.TMUX) {
-      const id = await getIdentity(p);
-      tmux(["new-window", "-n", p.name, "sh", "-c", paneCommand(p)]);
-      styleWindow("", p.name, color, id); // "" = fenêtre courante (la nouvelle)
-      console.log(c.green("✓ ") + `Fenêtre "${p.name}" ouverte (compte ${c.cyan(p.name)}).`);
-      return;
-    }
-    if (!hasSession(SESSION)) await createDashboard(profiles);
-    tmux(["select-window", "-t", `${SESSION}:${p.name}`]);
-    attach();
-  }
-
-  // ── ccx tmux (dashboard) ────────────────────────────────────────────────────
   if (!hasSession(SESSION)) {
-    console.error(c.dim(`→ création du dashboard tmux "${SESSION}" (${profiles.length} comptes)`));
-    await createDashboard(profiles);
+    console.error(c.dim(`→ dashboard tmux "${SESSION}" : ${names}`));
+    await createSessionWith(requested, all);
   } else {
-    console.error(c.dim(`→ dashboard "${SESSION}" déjà présent — attache`));
+    console.error(c.dim(`→ dashboard "${SESSION}" présent — assure ${names}, attache`));
+    await ensureWindows(requested, all);
   }
+  tmux(["select-window", "-t", `${SESSION}:${requested[0].name}`]);
   attach();
 }
 
