@@ -1,0 +1,19 @@
+{
+  "name": "ccx",
+  "version": "0.1.0",
+  "description": "Claude Context eXchange — plan de contrôle multi-comptes Claude Code, indépendant du terminal (\"env + exec\")",
+  "type": "module",
+  "bin": {
+    "ccx": "./src/index.ts"
+  },
+  "scripts": {
+    "ccx": "bun run src/index.ts",
+    "build": "bun build --compile --outfile dist/ccx src/index.ts"
+  },
+  "engines": {
+    "bun": ">=1.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.14"
+  }
+}
