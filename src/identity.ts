@@ -1,7 +1,7 @@
 // Non-interactive read of a profile's logged-in identity, via
 // `claude auth status` (native JSON output). This is the "list accounts" primitive.
 import type { Profile } from "./config";
-import { buildChildEnv } from "./env";
+import { buildChildEnv, claudeBin } from "./env";
 
 export interface Identity {
   loggedIn: boolean;
@@ -15,7 +15,7 @@ export interface Identity {
 
 export async function getIdentity(profile: Profile): Promise<Identity> {
   try {
-    const proc = Bun.spawn(["claude", "auth", "status"], {
+    const proc = Bun.spawn([claudeBin(), "auth", "status"], {
       env: buildChildEnv(profile),
       stdout: "pipe",
       stderr: "pipe",
