@@ -28,10 +28,22 @@ jobs:
           ( cd dist && for f in ccx-*; do shasum -a 256 "$f" >> SHA256SUMS; done )
           ls -la dist
 
+      # Robust publish: gh CLI with per-asset retries (GitHub's upload API is
+      # occasionally flaky with a transient "Not Found").
       - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/ccx-*
-            dist/SHA256SUMS
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh release view "$tag" >/dev/null 2>&1 || \
+            gh release create "$tag" --generate-notes --title "$tag"
+          for f in dist/ccx-* dist/SHA256SUMS; do
+            for i in 1 2 3 4 5; do
+              if gh release upload "$tag" "$f" --clobber; then
+                echo "uploaded $f"
+                break
+              fi
+              echo "retry $i for $f"; sleep 5
+            done
+          done
+          echo "Assets:"; gh release view "$tag" --json assets -q '.assets[].name'
