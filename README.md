@@ -3,6 +3,10 @@
 [![ci](https://github.com/Tmauc/ccx/actions/workflows/ci.yml/badge.svg)](https://github.com/Tmauc/ccx/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+<p align="center">
+  <img src="demo/ccx-ui.gif" alt="ccx interactive UI — accounts, sessions and usage views" width="820">
+</p>
+
 A **terminal-agnostic, multi-account control plane** for Claude Code.
 Launch a `claude` session on the account of your choice in **any** terminal
 (plain tmux, iTerm, Ghostty, cmux, SSH, cron), list your accounts, and browse
