@@ -8,7 +8,10 @@
   },
   "scripts": {
     "ccx": "bun run src/index.ts",
-    "build": "bun build --compile --outfile dist/ccx src/index.ts"
+    "build": "bun build --compile --outfile dist/ccx src/index.ts",
+    "test": "bun test",
+    "typecheck": "bun x tsc --noEmit",
+    "check": "bun run typecheck && bun test"
   },
   "engines": {
     "bun": ">=1.0.0"

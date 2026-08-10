@@ -1,0 +1,37 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+
+      - name: Build standalone binaries
+        run: |
+          mkdir -p dist
+          for target in bun-darwin-arm64 bun-darwin-x64 bun-linux-x64 bun-linux-arm64; do
+            out="dist/ccx-${target#bun-}"
+            echo "Building $out"
+            bun build --compile --target="$target" --outfile "$out" src/index.ts
+          done
+          ( cd dist && for f in ccx-*; do shasum -a 256 "$f" >> SHA256SUMS; done )
+          ls -la dist
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ccx-*
+            dist/SHA256SUMS
+          generate_release_notes: true
