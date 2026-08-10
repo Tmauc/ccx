@@ -6,12 +6,14 @@
 //
 // Chaque pane exporte CLAUDE_CONFIG_DIR + CCX_ACCOUNT et source <dir>/.ccx-env
 // (secret jamais passé en argv -> invisible dans `ps`). La bordure de pane affiche
-// le compte, coloré, pour qu'on sache toujours où l'on tape.
+// le compte (coloré), l'email et le plan, pour qu'on sache toujours où l'on tape.
 import { type Registry, type Profile, listProfiles, getProfile } from "./config";
+import { getIdentity, type Identity } from "./identity";
 import { c } from "./ui";
 
 const SESSION = "ccx";
-const COLORS = ["green", "blue", "yellow", "magenta", "cyan", "red", "brightgreen", "brightmagenta"];
+// Dégradé d'oranges : distinct par compte, mais cohérent visuellement.
+const COLORS = ["colour208", "colour214", "colour172", "colour202", "colour220", "colour166"];
 
 function sq(s: string): string {
   return "'" + s.replace(/'/g, `'\\''`) + "'";
@@ -45,27 +47,44 @@ function hasSession(name: string): boolean {
   return tmux(["has-session", "-t", name]).code === 0;
 }
 
-// Options de bordure d'un pane : "● compte   /chemin/courant", coloré.
-function styleWindow(target: string, name: string, color: string): void {
+// "#" est spécial dans les formats tmux -> on l'échappe.
+function esc(s: string): string {
+  return s.replace(/#/g, "##");
+}
+
+// Bordure : "● compte   email · plan   /chemin/courant".
+function borderFormat(name: string, color: string, id?: Identity): string {
+  const who = id?.loggedIn
+    ? `${id.email ?? "—"} · ${id.subscriptionType ?? id.authMethod ?? "—"}`
+    : "non connecté";
+  return (
+    ` #[fg=${color},bold]● ${esc(name)}#[default]` +
+    `  #[fg=colour244]${esc(who)}#[default]` +
+    `  #[fg=colour240]#{pane_current_path}#[default] `
+  );
+}
+
+function styleWindow(target: string, name: string, color: string, id?: Identity): void {
   const tgt = target ? ["-t", target] : []; // "" -> fenêtre courante
   tmux(["set-option", "-w", ...tgt, "pane-border-status", "top"]);
-  tmux([
-    "set-option", "-w", ...tgt, "pane-border-format",
-    ` #[fg=${color},bold]● ${name}#[default,dim]  #{pane_current_path} `,
-  ]);
+  tmux(["set-option", "-w", ...tgt, "pane-border-format", borderFormat(name, color, id)]);
 }
 
-function newWindowCmd(session: string, p: Profile): string[] {
-  return ["new-window", "-t", session, "-n", p.name, "sh", "-c", paneCommand(p)];
+async function identityMap(profiles: Profile[]): Promise<Record<string, Identity>> {
+  const ids = await Promise.all(profiles.map(getIdentity));
+  const m: Record<string, Identity> = {};
+  profiles.forEach((p, i) => (m[p.name] = ids[i]));
+  return m;
 }
 
-function createDashboard(profiles: Profile[]): void {
+async function createDashboard(profiles: Profile[]): Promise<void> {
+  const ids = await identityMap(profiles);
   const [first, ...rest] = profiles;
   tmux(["new-session", "-d", "-s", SESSION, "-n", first.name, "sh", "-c", paneCommand(first)]);
-  styleWindow(`${SESSION}:${first.name}`, first.name, COLORS[0]);
+  styleWindow(`${SESSION}:${first.name}`, first.name, COLORS[0], ids[first.name]);
   rest.forEach((p, i) => {
-    tmux(newWindowCmd(SESSION, p));
-    styleWindow(`${SESSION}:${p.name}`, p.name, COLORS[(i + 1) % COLORS.length]);
+    tmux(["new-window", "-t", SESSION, "-n", p.name, "sh", "-c", paneCommand(p)]);
+    styleWindow(`${SESSION}:${p.name}`, p.name, COLORS[(i + 1) % COLORS.length], ids[p.name]);
   });
   tmux(["select-window", "-t", `${SESSION}:${first.name}`]);
 }
@@ -76,7 +95,7 @@ function attach(): never {
   process.exit(code);
 }
 
-export function cmdTmux(reg: Registry, args: string[]): void {
+export async function cmdTmux(reg: Registry, args: string[]): Promise<void> {
   if (!Bun.which("tmux")) die("tmux introuvable. Installe-le (brew install tmux).");
   const profiles = listProfiles(reg);
   if (!profiles.length) die(`Aucun profil. Lance ${c.cyan("ccx init")}.`);
@@ -88,14 +107,13 @@ export function cmdTmux(reg: Registry, args: string[]): void {
     const p = getProfile(reg, target);
     const color = COLORS[Math.max(0, profiles.findIndex((x) => x.name === p.name)) % COLORS.length];
     if (process.env.TMUX) {
-      // Déjà sous tmux : nouvelle fenêtre dans la session courante, qui devient active.
+      const id = await getIdentity(p);
       tmux(["new-window", "-n", p.name, "sh", "-c", paneCommand(p)]);
-      styleWindow("", p.name, color); // "" = fenêtre courante (la nouvelle)
+      styleWindow("", p.name, color, id); // "" = fenêtre courante (la nouvelle)
       console.log(c.green("✓ ") + `Fenêtre "${p.name}" ouverte (compte ${c.cyan(p.name)}).`);
       return;
     }
-    // Hors tmux : construit le dashboard au besoin, focus ce compte, attache.
-    if (!hasSession(SESSION)) createDashboard(profiles);
+    if (!hasSession(SESSION)) await createDashboard(profiles);
     tmux(["select-window", "-t", `${SESSION}:${p.name}`]);
     attach();
   }
@@ -103,7 +121,7 @@ export function cmdTmux(reg: Registry, args: string[]): void {
   // ── ccx tmux (dashboard) ────────────────────────────────────────────────────
   if (!hasSession(SESSION)) {
     console.error(c.dim(`→ création du dashboard tmux "${SESSION}" (${profiles.length} comptes)`));
-    createDashboard(profiles);
+    await createDashboard(profiles);
   } else {
     console.error(c.dim(`→ dashboard "${SESSION}" déjà présent — attache`));
   }
