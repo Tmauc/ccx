@@ -17,6 +17,7 @@ import {
 } from "./commands";
 import { cmdTmux } from "./tmux";
 import { cmdRun, cmdPool } from "./pool";
+import { cmdUi } from "./tui";
 
 const HELP = `${c.bold("ccx")} — Claude Context eXchange ${c.dim("(multi-account Claude Code, any terminal)")}
 
@@ -24,6 +25,7 @@ ${c.bold("USAGE")}
   ccx <command> [options]
 
 ${c.bold("COMMANDS")}
+  ${c.cyan("ui")}                       Interactive full-screen picker (accounts + sessions)
   ${c.cyan("init")}                     Create the default profiles (personal, work, automation)
   ${c.cyan("add")} <name> [--dir p]     Add a profile [--auth oauth|token|apikey]
   ${c.cyan("remove")} <name>            Remove a profile from the registry (directory kept)
@@ -83,6 +85,9 @@ async function main() {
       return cmdPool(reg, args);
     case "run":
       return cmdRun(reg, args);
+    case "ui":
+    case "tui":
+      return cmdUi(reg);
     case undefined:
     case "help":
     case "-h":

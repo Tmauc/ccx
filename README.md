@@ -64,6 +64,23 @@ ccx resume                      # picker, auto-binds the right account
 ccx resume <sessionId>
 ```
 
+## Interactive UI
+
+```sh
+ccx ui
+```
+
+A zero-dependency, full-screen terminal picker:
+
+- **Accounts** and **Sessions** views — switch with `Tab`.
+- Navigate with `↑/↓` or `j/k`, jump with `g`/`G`.
+- `/` to search (live filter), `Enter` to open:
+  - on an account → launch claude on it;
+  - on a session → resume it on its owning account.
+- `q` / `Esc` / `Ctrl-C` to quit.
+
+No Ink/React — it renders raw ANSI, so it ships inside the single compiled binary.
+
 ## Routing: "this repo → this account"
 
 Map a path to an account. First matching rule wins; otherwise the default account.
@@ -81,6 +98,7 @@ ccx use                         # no profile -> resolves from the current dir, t
 
 | Command | Purpose |
 |---|---|
+| `ccx ui` | Interactive full-screen picker (accounts + sessions) |
 | `ccx init` | Create the default profiles (personal, work, automation) |
 | `ccx add <name> [--dir p] [--auth oauth\|token\|apikey]` | Add a profile |
 | `ccx remove <name>` | Remove a profile from the registry (directory kept) |
@@ -139,7 +157,8 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 - ✅ **Phase 2** — tmux orchestration: one window/pane per account + colored border.
 - ✅ **Phase 3** — path routing ("this repo → this account"), `which`, `rule`.
 - ✅ **Phase 3b** — account pools + rate-limit-aware rotation (`pool`, `run`).
-- **Phase 4** — TUI (Ink); richer quota/usage dashboards.
+- ✅ **Phase 4** — interactive TUI (`ui`), zero-dependency raw-ANSI.
+- **Next** — richer quota/usage dashboards; live-refreshing views.
 
 ## License
 
