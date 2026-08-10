@@ -18,7 +18,7 @@ import { listSessions, findOwner, type SessionInfo } from "./sessions";
 import { resolveAccount } from "./routing";
 import { getPool, pickPoolMember } from "./pool";
 import { loadState, saveState, recordUse } from "./state";
-import { mcpArgs } from "./mcp";
+import { launchArgs } from "./launch";
 import { c, table, relTime, truncate } from "./ui";
 
 function die(msg: string): never {
@@ -156,7 +156,7 @@ export async function cmdUse(reg: Registry, args: string[]): Promise<void> {
       console.error(c.dim(`→ claude on "${profile.name}" (${profile.dir})`));
     }
   }
-  process.exit(await execClaude(profile, [...mcpArgs(reg, profile.name), ...claudeArgs]));
+  process.exit(await execClaude(profile, [...launchArgs(reg, profile.name), ...claudeArgs]));
 }
 
 // ── ccx login <profile> ────────────────────────────────────────────────────────
@@ -239,7 +239,7 @@ export async function cmdResume(reg: Registry, args: string[]): Promise<void> {
   }
 
   console.error(c.dim(`→ claude --resume ${id.slice(0, 8)} on "${owner.name}"`));
-  process.exit(await execClaude(owner, [...mcpArgs(reg, owner.name), "--resume", id]));
+  process.exit(await execClaude(owner, [...launchArgs(reg, owner.name), "--resume", id]));
 }
 
 // ── ccx which ─────────────────────────────────────────────────────────────────

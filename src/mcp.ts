@@ -49,6 +49,11 @@ export function mcpArgs(reg: Registry, name: string): string[] {
   return flags;
 }
 
+// Effective MCP server names for a profile (shared ∪ own; own overrides by name).
+export function mcpServerNames(name: string): string[] {
+  return Array.from(new Set([...serverNames(SHARED_MCP), ...serverNames(profileMcpPath(name))]));
+}
+
 function die(msg: string): never {
   console.error(c.red("✗ ") + msg);
   process.exit(1);

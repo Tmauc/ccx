@@ -2,8 +2,7 @@
 // Unlike MCP (injected at launch), skills must physically live in a profile's
 // skills/ directory. ccx keeps one canonical source and symlinks it into the
 // profiles in scope. A skill scoped to one profile = symlink only there.
-import { join, resolve, basename } from "path";
-import { homedir } from "os";
+import { join, basename } from "path";
 import {
   existsSync,
   mkdirSync,
@@ -20,27 +19,12 @@ import {
   getProfile,
   saveRegistry,
 } from "./config";
+import { expandPath, appliesTo, scopeLabel } from "./scope";
 import { c, table } from "./ui";
 
 function die(msg: string): never {
   console.error(c.red("✗ ") + msg);
   process.exit(1);
-}
-
-function expand(p: string): string {
-  if (p === "~") return homedir();
-  if (p.startsWith("~/")) return resolve(homedir(), p.slice(2));
-  return resolve(p);
-}
-
-function appliesTo(entry: SkillEntry, profileName: string): boolean {
-  const ps = entry.profiles;
-  return !ps || ps.length === 0 || ps.includes("*") || ps.includes(profileName);
-}
-
-function scopeLabel(entry: SkillEntry): string {
-  const ps = entry.profiles;
-  return !ps || ps.length === 0 || ps.includes("*") ? "shared" : ps.join(", ");
 }
 
 export interface SyncReport {
@@ -64,11 +48,11 @@ export function syncSkills(reg: Registry, only?: string): SyncReport[] {
     const skipped: string[] = [];
     const removed: string[] = [];
 
-    const desired = skills.filter((s) => appliesTo(s, p.name));
+    const desired = skills.filter((s) => appliesTo(s.profiles, p.name));
     const desiredNames = new Set(desired.map((s) => s.name));
 
     for (const s of desired) {
-      const src = expand(s.source);
+      const src = expandPath(s.source);
       const link = join(skillsDir, s.name);
       if (!existsSync(src)) {
         skipped.push(`${s.name} (source missing)`);
@@ -133,8 +117,8 @@ export function cmdSkill(reg: Registry, args: string[]): void {
     }
     const rows = reg.skills.map((s) => [
       c.cyan(s.name),
-      existsSync(expand(s.source)) ? s.source : s.source + c.red(" (missing)"),
-      scopeLabel(s),
+      existsSync(expandPath(s.source)) ? s.source : s.source + c.red(" (missing)"),
+      scopeLabel(s.profiles),
     ]);
     console.log(table(["Skill", "Source", "Scope"], rows));
     return;
@@ -152,16 +136,16 @@ export function cmdSkill(reg: Registry, args: string[]): void {
       else if (!source) source = rest[i];
     }
     if (!source) die("usage: ccx skill add <source-path> [--name X] [--profiles a,b]");
-    name = name || basename(expand(source));
+    name = name || basename(expandPath(source));
     if (profiles) for (const p of profiles) getProfile(reg, p); // validate
-    if (!existsSync(expand(source))) console.log(c.yellow(`⚠ source not found yet: ${expand(source)}`));
+    if (!existsSync(expandPath(source))) console.log(c.yellow(`⚠ source not found yet: ${expandPath(source)}`));
 
     const idx = reg.skills.findIndex((s) => s.name === name);
     const entry: SkillEntry = { name, source, ...(profiles ? { profiles } : {}) };
     if (idx !== -1) reg.skills[idx] = entry;
     else reg.skills.push(entry);
     saveRegistry(reg);
-    console.log(c.green("✓ ") + `Skill "${name}" → ${scopeLabel(entry)}`);
+    console.log(c.green("✓ ") + `Skill "${name}" → ${scopeLabel(entry.profiles)}`);
     printReports(syncSkills(reg));
     return;
   }

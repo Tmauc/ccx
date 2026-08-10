@@ -32,6 +32,12 @@ export interface SkillEntry {
   profiles?: string[]; // profile names; empty/undefined/["*"] = shared with all
 }
 
+// Plugin entry: a plugin directory injected at launch via --plugin-dir.
+export interface PluginEntry {
+  path: string;
+  profiles?: string[]; // empty/undefined/["*"] = shared with all
+}
+
 export interface Registry {
   profiles: Record<string, Profile>;
   defaultProfile?: string;
@@ -39,6 +45,7 @@ export interface Registry {
   pools?: Pool[];
   mcp?: { strict?: boolean };
   skills?: SkillEntry[];
+  plugins?: PluginEntry[];
 }
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
@@ -64,6 +71,7 @@ export function loadRegistry(): Registry {
       pools: raw.pools ?? [],
       mcp: raw.mcp,
       skills: raw.skills ?? [],
+      plugins: raw.plugins ?? [],
     };
   } catch (e) {
     throw new Error(`Cannot read registry (${REGISTRY_PATH}): ${(e as Error).message}`);

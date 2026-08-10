@@ -125,6 +125,25 @@ ccx skill rm my-helper
 ccx **owns the symlinks** under each profile's `skills/` — real skill directories
 you put there yourself are never touched.
 
+## Plugins, settings & doctor
+
+Plugins and settings layer the same way as MCP — composed at launch, never
+editing claude's own config:
+
+```sh
+ccx plugin add ~/dev/my-plugin                  # shared plugin (--plugin-dir)
+ccx plugin add ~/dev/work-plugin --profiles work
+ccx setting edit --shared                        # base settings for all profiles
+ccx setting edit personal                        # per-profile overrides (deep-merged)
+```
+
+`ccx use/resume/run/ui` inject `--mcp-config`, `--plugin-dir` and `--settings`
+for the chosen profile automatically.
+
+```sh
+ccx doctor      # environment + per-profile identity, MCP, skills, plugins, settings
+```
+
 ## Routing: "this repo → this account"
 
 Map a path to an account. First matching rule wins; otherwise the default account.
@@ -153,6 +172,9 @@ ccx use                         # no profile -> resolves from the current dir, t
 | `ccx rule list\|add\|rm` | Manage routing rules |
 | `ccx mcp list\|edit\|import\|strict` | Layered MCP: shared + per-profile servers |
 | `ccx skill list\|add\|rm\|sync` | Layered skills: shared vs per-profile (symlinks) |
+| `ccx plugin list\|add\|rm` | Layered plugins: shared vs per-profile (--plugin-dir) |
+| `ccx setting list\|edit` | Layered settings: shared base + per-profile overrides |
+| `ccx doctor` | Diagnose setup: identity, MCP, skills, plugins, settings |
 | `ccx sessions [--account X] [--all]` | Cross-account sessions |
 | `ccx resume [<sessionId>]` | Resume a session (auto-bind) |
 | `ccx tmux [<profile>...]` | tmux dashboard: default account, or the ones passed as args |
@@ -206,7 +228,8 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 - ✅ **Phase 4** — interactive TUI (`ui`), zero-dependency raw-ANSI.
 - ✅ **Phase 5** — layered MCP: shared + per-profile servers (`mcp`), injected at launch.
 - ✅ **Phase 6** — layered skills: shared vs per-profile (`skill`), via symlinks.
-- **Next** — layered plugins/settings; quota dashboards.
+- ✅ **Phase 7** — layered plugins + settings (`plugin`, `setting`) and `doctor`.
+- **Next** — quota/usage dashboards; live-refreshing TUI.
 
 ## License
 

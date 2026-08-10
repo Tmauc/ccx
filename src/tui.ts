@@ -6,7 +6,7 @@ import { type Registry, type Profile, getProfile, listProfiles } from "./config"
 import { buildChildEnv, claudeBin } from "./env";
 import { getIdentity, type Identity } from "./identity";
 import { listSessions, type SessionInfo } from "./sessions";
-import { mcpArgs } from "./mcp";
+import { launchArgs } from "./launch";
 import { relTime, truncate } from "./ui";
 import { basename } from "path";
 
@@ -160,7 +160,7 @@ export async function cmdUi(reg: Registry): Promise<void> {
   // ── actions ─────────────────────────────────────────────────────────────────
   const launch = async (profile: Profile, args: string[]): Promise<never> => {
     teardown();
-    const proc = Bun.spawn([claudeBin(), ...mcpArgs(reg, profile.name), ...args], {
+    const proc = Bun.spawn([claudeBin(), ...launchArgs(reg, profile.name), ...args], {
       env: buildChildEnv(profile),
       stdio: ["inherit", "inherit", "inherit"],
     });
