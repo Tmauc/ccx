@@ -1,5 +1,5 @@
-// Petits helpers d'affichage : couleurs ANSI (respecte NO_COLOR / non-TTY),
-// temps relatif, tableau aligné.
+// Small display helpers: ANSI colors (respects NO_COLOR / non-TTY), relative
+// time, aligned table.
 const noColor = !!process.env.NO_COLOR || !process.stdout.isTTY;
 
 function wrap(code: string) {
@@ -27,14 +27,14 @@ export function relTime(d: Date): string {
   const sec = Math.floor(diff / 1000);
   if (sec < 60) return `${sec}s`;
   const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}min`;
+  if (min < 60) return `${min}m`;
   const h = Math.floor(min / 60);
   if (h < 24) return `${h}h`;
   const days = Math.floor(h / 24);
-  if (days < 30) return `${days}j`;
+  if (days < 30) return `${days}d`;
   const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mois`;
-  return `${Math.floor(months / 12)}an`;
+  if (months < 12) return `${months}mo`;
+  return `${Math.floor(months / 12)}y`;
 }
 
 export function truncate(s: string, n: number): string {
@@ -42,7 +42,7 @@ export function truncate(s: string, n: number): string {
   return clean.length <= n ? clean : clean.slice(0, n - 1) + "…";
 }
 
-// Tableau aligné à gauche. `headers` colorés en gras.
+// Left-aligned table. Headers are bold.
 export function table(headers: string[], rows: string[][]): string {
   const widths = headers.map((h, i) =>
     Math.max(stripAnsi(h).length, ...rows.map((r) => stripAnsi(r[i] ?? "").length))

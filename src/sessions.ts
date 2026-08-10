@@ -1,7 +1,7 @@
-// Indexeur de sessions : scanne <dir>/projects/*/*.jsonl pour chaque profil et
-// extrait les métadonnées utiles. Insight central : le compte propriétaire d'une
-// session EST le profil dont le dossier contient son transcript — le lien est
-// intrinsèque, aucune base externe nécessaire.
+// Session indexer: scans <dir>/projects/*/*.jsonl for each profile and extracts
+// the useful metadata. Core insight: the account that owns a session IS the
+// profile whose directory contains its transcript — the link is intrinsic, no
+// external database needed.
 import { join, basename } from "path";
 import { statSync } from "fs";
 import type { Profile } from "./config";
@@ -12,13 +12,13 @@ export interface SessionInfo {
   file: string;
   cwd?: string;
   gitBranch?: string;
-  slug?: string; // nom lisible de la session (ex. "shimmering-churning-comet")
+  slug?: string; // human-readable session name (e.g. "shimmering-churning-comet")
   firstPrompt?: string;
   mtime: Date;
 }
 
-// On ne lit que le début du fichier : la première ligne user (qui porte cwd /
-// gitBranch / slug) apparaît quasi toujours dans les premiers Ko.
+// We only read the head of the file: the first user line (which carries cwd /
+// gitBranch / slug) almost always appears within the first few KB.
 const HEAD_BYTES = 64 * 1024;
 
 async function parseSession(profile: Profile, file: string): Promise<SessionInfo> {
@@ -39,7 +39,7 @@ async function parseSession(profile: Profile, file: string): Promise<SessionInfo
       try {
         obj = JSON.parse(line);
       } catch {
-        continue; // ligne tronquée en fin de chunk
+        continue; // line truncated at the end of the chunk
       }
       if (obj.cwd && !info.cwd) info.cwd = obj.cwd;
       if (obj.gitBranch && !info.gitBranch) info.gitBranch = obj.gitBranch;
@@ -54,7 +54,7 @@ async function parseSession(profile: Profile, file: string): Promise<SessionInfo
       if (info.cwd && info.slug && info.firstPrompt) break;
     }
   } catch {
-    // fichier illisible -> on garde juste id + mtime
+    // unreadable file -> keep just id + mtime
   }
   return info;
 }
@@ -67,7 +67,7 @@ async function scanProfile(profile: Profile): Promise<SessionInfo[]> {
       files.push(join(profile.dir, rel));
     }
   } catch {
-    return []; // dossier absent
+    return []; // directory absent
   }
   return Promise.all(files.map((f) => parseSession(profile, f)));
 }
@@ -78,7 +78,7 @@ export async function listSessions(profiles: Profile[]): Promise<SessionInfo[]> 
   return all;
 }
 
-// Trouve le profil propriétaire d'un sessionId donné (lien intrinsèque).
+// Find the profile that owns a given sessionId (intrinsic link).
 export async function findOwner(
   profiles: Profile[],
   sessionId: string
@@ -90,7 +90,7 @@ export async function findOwner(
         return p;
       }
     } catch {
-      // dossier absent
+      // directory absent
     }
   }
   return undefined;

@@ -1,5 +1,5 @@
-// Lecture non-interactive de l'identité connectée d'un profil, via
-// `claude auth status` (sortie JSON native). C'est la primitive « lister les comptes ».
+// Non-interactive read of a profile's logged-in identity, via
+// `claude auth status` (native JSON output). This is the "list accounts" primitive.
 import type { Profile } from "./config";
 import { buildChildEnv } from "./env";
 
@@ -26,7 +26,7 @@ export async function getIdentity(profile: Profile): Promise<Identity> {
       proc.exited,
     ]);
     const json = out.trim();
-    if (!json) return { loggedIn: false, error: code === 0 ? "réponse vide" : `exit ${code}` };
+    if (!json) return { loggedIn: false, error: code === 0 ? "empty response" : `exit ${code}` };
     const parsed = JSON.parse(json);
     return {
       loggedIn: !!parsed.loggedIn,

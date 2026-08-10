@@ -1,26 +1,26 @@
-// Phase 2 — orchestration tmux.
-// `ccx tmux`               -> dashboard avec le compte PAR DÉFAUT uniquement.
-// `ccx tmux perso pro`     -> dashboard avec exactement ces comptes (une fenêtre chacun).
-// Si le dashboard existe déjà, on y ajoute les comptes demandés qui manquent, puis on attache.
+// Phase 2 — tmux orchestration.
+// `ccx tmux`               -> dashboard with the DEFAULT account only.
+// `ccx tmux personal work` -> dashboard with exactly those accounts (one window each).
+// If the dashboard already exists, add the requested accounts that are missing, then attach.
 //
-// Chaque pane exporte CLAUDE_CONFIG_DIR + CCX_ACCOUNT et source <dir>/.ccx-env
-// (secret jamais passé en argv -> invisible dans `ps`). La bordure de pane affiche
-// le compte (coloré), l'email et le plan, pour qu'on sache toujours où l'on tape.
-// Rien ne « tourne » : chaque fenêtre est juste un shell prêt (pas de claude lancé).
+// Each pane exports CLAUDE_CONFIG_DIR + CCX_ACCOUNT and sources <dir>/.ccx-env
+// (secret never passed on argv -> invisible in `ps`). The pane border shows the
+// account (colored), the email and the plan, so you always know where you type.
+// Nothing "runs": each window is just a ready shell (no claude launched).
 import { type Registry, type Profile, listProfiles, getProfile } from "./config";
 import { getIdentity, type Identity } from "./identity";
 import { c } from "./ui";
 
 const SESSION = "ccx";
-// Dégradé d'oranges : distinct par compte, mais cohérent visuellement.
+// Orange gradient: distinct per account, yet visually consistent.
 const COLORS = ["colour208", "colour214", "colour172", "colour202", "colour220", "colour166"];
 
 function sq(s: string): string {
   return "'" + s.replace(/'/g, `'\\''`) + "'";
 }
 
-// Snippet shell exécuté au démarrage du pane : purge l'auth ambiante, pose le
-// compte, charge les secrets du profil, puis rend la main à un shell interactif.
+// Shell snippet run at pane startup: purge ambient auth, set the account, load
+// the profile's secrets, then hand off to an interactive shell.
 function paneCommand(p: Profile): string {
   const dir = sq(p.dir);
   const name = sq(p.name);
@@ -52,22 +52,22 @@ function existingWindows(): Set<string> {
   return new Set(r.code === 0 && r.out ? r.out.split("\n") : []);
 }
 
-// "#" est spécial dans les formats tmux -> on l'échappe.
+// "#" is special in tmux formats -> escape it.
 function esc(s: string): string {
   return s.replace(/#/g, "##");
 }
 
-// Couleur stable par compte (position dans le registre complet).
+// Stable color per account (position in the full registry).
 function colorFor(name: string, all: Profile[]): string {
   const i = all.findIndex((p) => p.name === name);
   return COLORS[(i < 0 ? 0 : i) % COLORS.length];
 }
 
-// Bordure : "● compte   email · plan   /chemin/courant".
+// Border: "● account   email · plan   /current/path".
 function borderFormat(name: string, color: string, id?: Identity): string {
   const who = id?.loggedIn
     ? `${id.email ?? "—"} · ${id.subscriptionType ?? id.authMethod ?? "—"}`
-    : "non connecté";
+    : "logged out";
   return (
     ` #[fg=${color},bold]● ${esc(name)}#[default]` +
     `  #[fg=colour244]${esc(who)}#[default]` +
@@ -87,11 +87,11 @@ async function identityMap(profiles: Profile[]): Promise<Record<string, Identity
   return m;
 }
 
-// Résout la liste demandée : args explicites, sinon le compte par défaut.
+// Resolve the requested list: explicit args, otherwise the default account.
 function resolveRequested(reg: Registry, args: string[]): Profile[] {
   if (args.length) return args.map((a) => getProfile(reg, a));
   const def = reg.defaultProfile ?? Object.keys(reg.profiles)[0];
-  if (!def) die(`Aucun profil. Lance ${c.cyan("ccx init")}.`);
+  if (!def) die(`No profiles. Run ${c.cyan("ccx init")}.`);
   return [getProfile(reg, def)];
 }
 
@@ -106,7 +106,7 @@ async function createSessionWith(requested: Profile[], all: Profile[]): Promise<
   }
 }
 
-// Ajoute au dashboard existant les comptes demandés qui n'ont pas encore de fenêtre.
+// Add to the existing dashboard the requested accounts that don't have a window yet.
 async function ensureWindows(requested: Profile[], all: Profile[]): Promise<void> {
   const existing = existingWindows();
   const missing = requested.filter((p) => !existing.has(p.name));
@@ -125,18 +125,18 @@ function attach(): never {
 }
 
 export async function cmdTmux(reg: Registry, args: string[]): Promise<void> {
-  if (!Bun.which("tmux")) die("tmux introuvable. Installe-le (brew install tmux).");
+  if (!Bun.which("tmux")) die("tmux not found. Install it (brew install tmux).");
   const all = listProfiles(reg);
-  if (!all.length) die(`Aucun profil. Lance ${c.cyan("ccx init")}.`);
+  if (!all.length) die(`No profiles. Run ${c.cyan("ccx init")}.`);
 
   const requested = resolveRequested(reg, args);
   const names = requested.map((p) => p.name).join(", ");
 
   if (!hasSession(SESSION)) {
-    console.error(c.dim(`→ dashboard tmux "${SESSION}" : ${names}`));
+    console.error(c.dim(`→ tmux dashboard "${SESSION}": ${names}`));
     await createSessionWith(requested, all);
   } else {
-    console.error(c.dim(`→ dashboard "${SESSION}" présent — assure ${names}, attache`));
+    console.error(c.dim(`→ dashboard "${SESSION}" present — ensure ${names}, attach`));
     await ensureWindows(requested, all);
   }
   tmux(["select-window", "-t", `${SESSION}:${requested[0].name}`]);

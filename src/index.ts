@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // ccx — Claude Context eXchange
-// Plan de contrôle multi-comptes Claude Code, indépendant du terminal.
+// Terminal-agnostic multi-account control plane for Claude Code.
 import { loadRegistry } from "./config";
 import { c } from "./ui";
 import {
@@ -12,30 +12,35 @@ import {
   cmdLogin,
   cmdSessions,
   cmdResume,
+  cmdWhich,
+  cmdRule,
 } from "./commands";
 import { cmdTmux } from "./tmux";
 
-const HELP = `${c.bold("ccx")} — Claude Context eXchange ${c.dim("(multi-comptes Claude Code, tout terminal)")}
+const HELP = `${c.bold("ccx")} — Claude Context eXchange ${c.dim("(multi-account Claude Code, any terminal)")}
 
 ${c.bold("USAGE")}
-  ccx <commande> [options]
+  ccx <command> [options]
 
-${c.bold("COMMANDES")}
-  ${c.cyan("init")}                     Crée les profils par défaut (perso, pro, auto)
-  ${c.cyan("add")} <nom> [--dir p]      Ajoute un profil [--auth oauth|token|apikey]
-  ${c.cyan("remove")} <nom>             Retire un profil du registre (dossier conservé)
-  ${c.cyan("login")} <profil>           Connecte un compte (login OAuth interactif)
-  ${c.cyan("accounts")}                 Liste les comptes : identité, plan, #sessions
-  ${c.cyan("use")} <profil> [-- ...]    Lance claude sur ce compte, dans CE terminal
-  ${c.cyan("sessions")} [--account X]   Liste les sessions de tous les comptes [--all]
-  ${c.cyan("resume")} [<sessionId>]     Reprend une session (rebind auto du bon compte)
-  ${c.cyan("tmux")} [<profil>...]       Dashboard tmux : compte par défaut, ou ceux passés en args
+${c.bold("COMMANDS")}
+  ${c.cyan("init")}                     Create the default profiles (personal, work, automation)
+  ${c.cyan("add")} <name> [--dir p]     Add a profile [--auth oauth|token|apikey]
+  ${c.cyan("remove")} <name>            Remove a profile from the registry (directory kept)
+  ${c.cyan("login")} <profile>          Sign in to an account (interactive OAuth)
+  ${c.cyan("accounts")}                 List accounts: identity, plan, #sessions
+  ${c.cyan("use")} [<profile>] [-- ...] Launch claude; without a profile, resolve via the current dir
+  ${c.cyan("which")}                    Which account applies to the current dir (and why)
+  ${c.cyan("rule")} list|add|rm         Routing rules "path → account"
+  ${c.cyan("sessions")} [--account X]   List sessions across all accounts [--all]
+  ${c.cyan("resume")} [<sessionId>]     Resume a session (auto-binds the right account)
+  ${c.cyan("tmux")} [<profile>...]      tmux dashboard: default account, or the ones passed as args
 
-${c.bold("EXEMPLES")}
-  ${c.dim("# Terminal 1")}   ccx use pro
-  ${c.dim("# Terminal 2")}   ccx use perso        ${c.dim("(les deux en parallèle, isolés)")}
-  ccx use pro -- --model opus
-  ccx sessions --account perso
+${c.bold("EXAMPLES")}
+  ${c.dim("# Terminal 1")}   ccx use work
+  ${c.dim("# Terminal 2")}   ccx use personal     ${c.dim("(both in parallel, isolated)")}
+  ccx use work -- --model opus
+  ccx rule add ~/work/acme work
+  ccx sessions --account personal
   ccx resume
 `;
 
@@ -64,13 +69,18 @@ async function main() {
       return cmdResume(reg, args);
     case "tmux":
       return cmdTmux(reg, args);
+    case "which":
+      return cmdWhich(reg);
+    case "rule":
+    case "rules":
+      return cmdRule(reg, args);
     case undefined:
     case "help":
     case "-h":
     case "--help":
       return void console.log(HELP);
     default:
-      console.error(c.red(`Commande inconnue: ${cmd}\n`));
+      console.error(c.red(`Unknown command: ${cmd}\n`));
       console.log(HELP);
       process.exit(1);
   }

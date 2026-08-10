@@ -1,105 +1,125 @@
 # ccx — Claude Context eXchange
 
-Plan de contrôle **multi-comptes Claude Code**, indépendant du terminal.
-Lance une session `claude` sur le compte de ton choix dans **n'importe quel** terminal
-(tmux nu, iTerm, Ghostty, cmux, SSH, cron), liste tes comptes, et navigue dans tes
-sessions de tous les comptes d'un coup.
+A **terminal-agnostic, multi-account control plane** for Claude Code.
+Launch a `claude` session on the account of your choice in **any** terminal
+(plain tmux, iTerm, Ghostty, cmux, SSH, cron), list your accounts, and browse
+your sessions across every account at once.
 
-## Le pari : « env + exec »
+## The bet: "env + exec"
 
-`ccx` ne possède jamais le terminal. Chaque action se réduit à :
-_poser `CLAUDE_CONFIG_DIR` (+ éventuel token), puis `exec claude`._
-C'est ce qui le rend universel — là où cmux est verrouillé à son app GUI.
+`ccx` never owns the terminal. Every action boils down to:
+_set `CLAUDE_CONFIG_DIR` (+ an optional token), then `exec claude`._
+That is what makes it universal — where GUI-locked tools cannot go.
 
-Deux propriétés en découlent :
+Two properties follow:
 
-- **Isolation totale par compte.** `CLAUDE_CONFIG_DIR` cloisonne réglages, `.claude.json`,
-  historique de sessions **et** le login OAuth du Keychain (CLI ≥ 2.1.144). Un dossier = un compte.
-- **Lien compte↔session intrinsèque.** Le transcript d'une session vit dans le dossier de
-  son compte → `resume` retrouve le bon compte **sans base de données**.
+- **Full per-account isolation.** `CLAUDE_CONFIG_DIR` partitions settings,
+  `.claude.json`, session history **and** the OAuth Keychain login (CLI ≥ 2.1.144).
+  One directory = one account.
+- **Intrinsic account↔session link.** A session's transcript lives inside its
+  account's directory → `resume` finds the right account **with no database**.
 
-> ⚠️ Le login Keychain est scopé sur la **valeur** de `CLAUDE_CONFIG_DIR`. Un compte se
-> connecte donc _une fois_ sous le dossier de son profil (`ccx login <profil>`). On ne peut
-> pas « adopter » un login `~/.claude` par défaut juste en pointant dessus.
+> ⚠️ The Keychain login is scoped by the **value** of `CLAUDE_CONFIG_DIR`. So each
+> account signs in **once** under its profile's directory (`ccx login <profile>`).
+> You cannot "adopt" the default `~/.claude` login just by pointing at it.
 
-## Installation
+## Install
 
 ```sh
-bun install         # (aucune dépendance externe pour l'instant)
-bun link            # rend `ccx` disponible globalement
-# ou binaire autonome :
+bun install         # (no external dependencies yet)
+bun link            # makes `ccx` available globally
+# or a standalone binary:
 bun run build       # -> dist/ccx
 ```
 
-## Démarrage
+## Getting started
 
 ```sh
-ccx init                 # crée les profils perso / pro / auto
-ccx login perso          # login OAuth (navigateur) pour le compte perso
-ccx login pro            # idem pour le pro
-# auto : dépose un secret dans ~/.claude-profiles/auto/.ccx-env
-#   ANTHROPIC_API_KEY=sk-ant-...        (ou)
+ccx init                 # create the personal / work / automation profiles
+ccx login personal       # OAuth login (browser) for the personal account
+ccx login work           # same for the work account
+# automation: drop a secret in ~/.claude-profiles/automation/.ccx-env
+#   ANTHROPIC_API_KEY=sk-ant-...        (or)
 #   CLAUDE_CODE_OAUTH_TOKEN=...         (via `claude setup-token`)
 
-ccx accounts             # qui est connecté, quel plan, combien de sessions
+ccx accounts             # who is signed in, which plan, how many sessions
 ```
 
-## Usage quotidien
+## Daily usage
 
 ```sh
 # Terminal 1
-ccx use pro
+ccx use work
 
-# Terminal 2 (en parallèle, isolé)
-ccx use perso
+# Terminal 2 (in parallel, isolated)
+ccx use personal
 
-ccx use pro -- --model opus     # args passés à claude après `--`
-ccx sessions                    # sessions de tous les comptes, triées par récence
-ccx sessions --account perso
-ccx resume                      # picker, rebind auto du bon compte
+ccx use work -- --model opus    # args after `--` go to claude
+ccx sessions                    # sessions across all accounts, newest first
+ccx sessions --account personal
+ccx resume                      # picker, auto-binds the right account
 ccx resume <sessionId>
 ```
 
-## Commandes
+## Routing: "this repo → this account"
 
-| Commande | Rôle |
+Map a path to an account. First matching rule wins; otherwise the default account.
+
+```sh
+ccx rule add ~/work/acme work
+ccx rule add ~/personal personal
+ccx rule list
+
+ccx which                       # which account applies here, and why
+ccx use                         # no profile -> resolves from the current dir, then launches
+```
+
+## Commands
+
+| Command | Purpose |
 |---|---|
-| `ccx init` | Crée les profils par défaut (perso, pro, auto) |
-| `ccx add <nom> [--dir p] [--auth oauth\|token\|apikey]` | Ajoute un profil |
-| `ccx remove <nom>` | Retire un profil du registre (dossier conservé) |
-| `ccx login <profil>` | Login OAuth interactif sur un compte |
-| `ccx accounts` (`ls`) | Identité live + plan + nb de sessions par compte |
-| `ccx use <profil> [-- ...]` | Lance claude sur ce compte, dans ce terminal |
-| `ccx sessions [--account X] [--all]` | Sessions cross-comptes |
-| `ccx resume [<sessionId>]` | Reprend une session (rebind auto) |
-| `ccx tmux [<profil>]` | Dashboard tmux : une fenêtre par compte, shell pré-branché |
-
-## Fichiers
-
-- Registre : `~/.config/ccx/profiles.json`
-- Profils : `~/.claude-profiles/<nom>/` (= `CLAUDE_CONFIG_DIR`)
-- Secrets par profil : `~/.claude-profiles/<nom>/.ccx-env` (KEY=VALUE, chmod 600)
+| `ccx init` | Create the default profiles (personal, work, automation) |
+| `ccx add <name> [--dir p] [--auth oauth\|token\|apikey]` | Add a profile |
+| `ccx remove <name>` | Remove a profile from the registry (directory kept) |
+| `ccx login <profile>` | Interactive OAuth login for an account |
+| `ccx accounts` (`ls`) | Live identity + plan + session count per account |
+| `ccx use [<profile>] [-- ...]` | Launch claude; without a profile, resolve via the current dir |
+| `ccx which` | Which account applies to the current dir, and why |
+| `ccx rule list\|add\|rm` | Manage routing rules |
+| `ccx sessions [--account X] [--all]` | Cross-account sessions |
+| `ccx resume [<sessionId>]` | Resume a session (auto-bind) |
+| `ccx tmux [<profile>...]` | tmux dashboard: default account, or the ones passed as args |
 
 ## tmux
 
 ```sh
-ccx tmux            # dashboard avec le compte PAR DÉFAUT uniquement
-ccx tmux perso pro  # dashboard avec exactement ces comptes (une fenêtre chacun)
-ccx tmux nalo-bot   # si le dashboard existe déjà, ajoute la fenêtre manquante
+ccx tmux                  # dashboard with the DEFAULT account only
+ccx tmux personal work    # dashboard with exactly those accounts (one window each)
+ccx tmux automation       # if the dashboard exists, add the missing window
 ```
 
-Chaque fenêtre = un **shell prêt** pré-branché (`CLAUDE_CONFIG_DIR` + `CCX_ACCOUNT`
-exportés, `.ccx-env` chargé) — **rien ne tourne**, aucun `claude` lancé tant que tu ne
-le tapes pas. Bordure de pane colorée par compte, avec **email + plan**. Les secrets
-viennent de `.ccx-env` (jamais en argv).
+Each window is a **ready shell** pre-bound (`CLAUDE_CONFIG_DIR` + `CCX_ACCOUNT`
+exported, `.ccx-env` sourced) — **nothing runs**, no `claude` is launched until you
+type it. Pane border colored per account, with **email + plan**. Secrets come from
+`.ccx-env` (never on argv).
 
-Pour **quitter** le dashboard sans rien fermer : détache avec `Ctrl-b d` (`ccx tmux`
-te ré-attache tout intact). `exit` ferme la fenêtre-compte courante.
+To **leave** the dashboard without closing anything: detach with `Ctrl-b d`
+(`ccx tmux` re-attaches everything intact). `exit` closes the current account window.
+
+## Files
+
+- Registry: `~/.config/ccx/profiles.json`
+- Profiles: `~/.claude-profiles/<name>/` (= `CLAUDE_CONFIG_DIR`)
+- Per-profile secrets: `~/.claude-profiles/<name>/.ccx-env` (KEY=VALUE, chmod 600)
 
 ## Roadmap
 
-- ✅ **Phase 0–1** — profils, `use`, `accounts`, `sessions`, `resume`.
-- ✅ **Phase 2** — orchestration tmux : une fenêtre/pane par compte + bordure colorée.
-- **Phase 3** — routage par politique (compte par défaut par repo, rotation rate-limit, dashboards de quota).
+- ✅ **Phase 0–1** — profiles, `use`, `accounts`, `sessions`, `resume`.
+- ✅ **Phase 2** — tmux orchestration: one window/pane per account + colored border.
+- ✅ **Phase 3** — path routing ("this repo → this account"), `which`, `rule`.
+- **Phase 3b** — policy layer: rate-limit-aware rotation, quota dashboards (needs runtime signals).
 - **Phase 4** — TUI (Ink).
-- Mode **compat-cmux** : profils rangés là où le wrapper cmux les trouve aussi.
+
+## License
+
+MIT

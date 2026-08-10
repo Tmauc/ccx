@@ -1,13 +1,13 @@
-// Construction de l'environnement enfant : le cœur du pari « env + exec ».
-// On repart de l'env courant, on PURGE toute variable d'auth ambiante (pour ne
-// pas fuiter le compte du terminal courant), puis on pose CLAUDE_CONFIG_DIR du
-// profil + d'éventuels secrets stockés dans <dir>/.ccx-env.
+// Building the child environment: the heart of the "env + exec" bet.
+// Start from the current env, PURGE any ambient auth variable (so we never leak
+// the current terminal's account), then set the profile's CLAUDE_CONFIG_DIR plus
+// any secrets stored in <dir>/.ccx-env.
 import { join } from "path";
 import { existsSync, readFileSync } from "fs";
 import type { Profile } from "./config";
 
-// Variables qui pilotent l'auth Claude Code — on les remet à zéro puis on
-// redéfinit uniquement ce que le profil déclare.
+// Variables that drive Claude Code auth — we reset them, then redefine only what
+// the profile declares.
 const AUTH_VARS = [
   "CLAUDE_CONFIG_DIR",
   "ANTHROPIC_API_KEY",
@@ -15,7 +15,7 @@ const AUTH_VARS = [
   "CLAUDE_CODE_OAUTH_TOKEN",
 ];
 
-// Parse un fichier KEY=VALUE simple (# commentaires, lignes vides ignorées).
+// Parse a simple KEY=VALUE file (# comments and blank lines ignored).
 export function loadProfileEnv(profile: Profile): Record<string, string> {
   const envFile = join(profile.dir, ".ccx-env");
   if (!existsSync(envFile)) return {};
