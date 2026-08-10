@@ -8,6 +8,17 @@ Launch a `claude` session on the account of your choice in **any** terminal
 (plain tmux, iTerm, Ghostty, cmux, SSH, cron), list your accounts, and browse
 your sessions across every account at once.
 
+## Features
+
+- **Run several accounts at once** — one per terminal, fully isolated; no more `/login` clobbering the previous session.
+- **Terminal-agnostic** — works in any terminal (tmux, iTerm, Ghostty, cmux, SSH, cron): it only sets env and execs `claude`.
+- **Cross-account sessions** — list and resume sessions from every account; `resume` auto-binds the owning account.
+- **Path routing** — "this repo → this account" rules; `ccx use` with no args picks the right one.
+- **Layered config** — shared vs per-profile **MCP servers, plugins, settings and skills** (e.g. Notion on a different workspace per account).
+- **Automation pools** — group accounts and rotate on rate limits for headless runs.
+- **Interactive TUI** — live-refreshing picker for accounts, sessions and usage.
+- **Diagnostics & usage** — `ccx doctor` and a usage dashboard with sparklines.
+
 ## The bet: "env + exec"
 
 `ccx` never owns the terminal. Every action boils down to:
@@ -26,13 +37,32 @@ Two properties follow:
 > account signs in **once** under its profile's directory (`ccx login <profile>`).
 > You cannot "adopt" the default `~/.claude` login just by pointing at it.
 
+## Requirements
+
+- **[Claude Code](https://code.claude.com) CLI** ≥ 2.1.144 (config-dir-scoped credentials).
+- **macOS or Linux** (skills use symlinks; the `tmux` command needs `tmux`).
+- **[Bun](https://bun.sh) ≥ 1.0** to run from source or build — the prebuilt binaries need nothing.
+
 ## Install
 
+**Prebuilt binary** (no Bun needed) — from [Releases](https://github.com/Tmauc/ccx/releases):
+
 ```sh
-bun install         # (no external dependencies yet)
-bun link            # makes `ccx` available globally
-# or a standalone binary:
-bun run build       # -> dist/ccx
+# macOS (Apple Silicon) — pick the asset matching your platform
+curl -L -o ccx https://github.com/Tmauc/ccx/releases/latest/download/ccx-darwin-arm64
+chmod +x ccx && mv ccx /usr/local/bin/
+```
+
+Assets: `ccx-darwin-arm64`, `ccx-darwin-x64`, `ccx-linux-arm64`, `ccx-linux-x64` (checksums in `SHA256SUMS`).
+
+**From source** (Bun):
+
+```sh
+git clone https://github.com/Tmauc/ccx && cd ccx
+bun install
+bun link                 # makes `ccx` available globally
+# or build a standalone binary:
+bun run build            # -> dist/ccx
 ```
 
 ## Getting started
@@ -166,7 +196,7 @@ ccx use                         # no profile -> resolves from the current dir, t
 
 | Command | Purpose |
 |---|---|
-| `ccx ui` | Interactive full-screen picker (accounts + sessions) |
+| `ccx ui` | Interactive full-screen picker (accounts, sessions, usage) |
 | `ccx init` | Create the default profiles (personal, work, automation) |
 | `ccx add <name> [--dir p] [--auth oauth\|token\|apikey]` | Add a profile |
 | `ccx remove <name>` | Remove a profile from the registry (directory kept) |
@@ -237,6 +267,19 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 - ✅ **Phase 7** — layered plugins + settings (`plugin`, `setting`) and `doctor`.
 - ✅ **Phase 8** — usage dashboard (`usage`, sparklines) + live-refreshing TUI with a Usage view.
 
+## Development
+
+```sh
+bun run typecheck    # tsc --noEmit
+bun test             # unit + integration tests
+bun run check        # typecheck + test
+```
+
+No runtime dependencies; tests isolate their config into a temp dir (they never
+touch your real `~/.config/ccx`). CI runs typecheck + tests on every push; tagged
+`v*` commits cross-compile binaries for macOS/Linux and publish a release.
+
 ## License
 
 MIT
+
