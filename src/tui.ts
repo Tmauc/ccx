@@ -7,6 +7,8 @@ import { buildChildEnv, claudeBin } from "./env";
 import { getIdentity, type Identity } from "./identity";
 import { listSessions, type SessionInfo } from "./sessions";
 import { launchArgs } from "./launch";
+import { bumpUse, loadState } from "./state";
+import { usageRows, sparkline, type UsageRow } from "./usage";
 import { relTime, truncate } from "./ui";
 import { basename } from "path";
 
@@ -25,7 +27,8 @@ interface AccountRow {
   sessions: number;
 }
 
-type View = "accounts" | "sessions";
+type View = "accounts" | "sessions" | "usage";
+const VIEWS: View[] = ["accounts", "sessions", "usage"];
 
 function die(msg: string): never {
   process.stderr.write(`\x1b[31m✗ \x1b[0m${msg}\n`);
@@ -48,17 +51,21 @@ export async function cmdUi(reg: Registry): Promise<void> {
   let view: View = "accounts";
   let accounts: AccountRow[] = [];
   let sessions: SessionInfo[] = [];
+  let usage: UsageRow[] = [];
   let loading = true;
   let cursor = 0;
   let offset = 0;
   let query = "";
   let searching = false;
+  let lastRefresh = Date.now();
+  let timer: ReturnType<typeof setInterval> | undefined;
 
   // ── terminal lifecycle ──────────────────────────────────────────────────────
   let torn = false;
   const teardown = () => {
     if (torn) return;
     torn = true;
+    if (timer) clearInterval(timer);
     stdout.write(`${ESC}?25h${ESC}?1049l`); // show cursor, leave alt screen
     stdin.setRawMode?.(false);
     stdin.pause();
@@ -80,14 +87,17 @@ export async function cmdUi(reg: Registry): Promise<void> {
       const a = accounts[i];
       return `${a.profile.name} ${a.id.email ?? ""} ${a.id.subscriptionType ?? ""}`.toLowerCase();
     }
+    if (view === "usage") return usage[i].name.toLowerCase();
     const s = sessions[i];
     return `${s.profile} ${s.slug ?? ""} ${s.cwd ?? ""} ${s.gitBranch ?? ""} ${s.firstPrompt ?? ""}`.toLowerCase();
   };
 
+  const viewLength = (v: View): number =>
+    v === "accounts" ? accounts.length : v === "usage" ? usage.length : sessions.length;
+
   const visibleIndices = (): number[] => {
-    const n = view === "accounts" ? accounts.length : sessions.length;
+    const all = Array.from({ length: viewLength(view) }, (_, i) => i);
     const q = query.toLowerCase().trim();
-    const all = Array.from({ length: n }, (_, i) => i);
     return q ? all.filter((i) => searchText(view, i).includes(q)) : all;
   };
 
@@ -98,6 +108,7 @@ export async function cmdUi(reg: Registry): Promise<void> {
     const rows = stdout.rows || 24;
     const bodyHeight = Math.max(1, rows - 4); // header + sep + body + sep + foot = rows
     const idx = visibleIndices();
+    const umax = Math.max(1, ...usage.flatMap((u) => u.spark));
 
     if (cursor >= idx.length) cursor = Math.max(0, idx.length - 1);
     if (cursor < 0) cursor = 0;
@@ -106,9 +117,11 @@ export async function cmdUi(reg: Registry): Promise<void> {
 
     const tab = (name: string, v: View) =>
       v === view ? orange(bold(` ${name} `)) : gray(` ${name} `);
-    const header = `${bold("ccx")}  ${tab("Accounts", "accounts")}${tab("Sessions", "sessions")}  ${dim(
-      `${idx.length} item${idx.length === 1 ? "" : "s"}`
-    )}`;
+    const ago = Math.round((Date.now() - lastRefresh) / 1000);
+    const header = `${bold("ccx")}  ${tab("Accounts", "accounts")}${tab("Sessions", "sessions")}${tab(
+      "Usage",
+      "usage"
+    )}  ${dim(`${idx.length} · updated ${ago}s ago`)}`;
 
     const body: string[] = [];
     if (loading) {
@@ -125,7 +138,11 @@ export async function cmdUi(reg: Registry): Promise<void> {
         const i = idx[li];
         const selected = li === cursor;
         const text =
-          view === "accounts" ? accountLine(accounts[i], cols - 2) : sessionLine(sessions[i], cols - 2);
+          view === "accounts"
+            ? accountLine(accounts[i], cols - 2)
+            : view === "usage"
+              ? usageLine(usage[i], cols - 2, umax)
+              : sessionLine(sessions[i], cols - 2);
         body.push(selected ? orange("▶ ") + bold(text) : "  " + dim(text));
       }
     }
@@ -134,7 +151,7 @@ export async function cmdUi(reg: Registry): Promise<void> {
 
     const foot = searching
       ? orange(`/${query}`) + dim("   ⏎/esc done · ⌫ edit")
-      : dim("↑↓/jk move · ⇥ view · / search · ⏎ open · q quit");
+      : dim("↑↓/jk move · ⇥ view · / search · r refresh · ⏎ open · q quit");
 
     const lines = [header, dim("─".repeat(cols)), ...body, gray("─".repeat(cols)), foot];
     stdout.write(`${ESC}H` + lines.map((l) => l + `${ESC}K`).join("\r\n") + `${ESC}J`);
@@ -157,8 +174,19 @@ export async function cmdUi(reg: Registry): Promise<void> {
     return fit(`${account} ${age}  ${project} ${branch} ${preview}`, w);
   };
 
+  const usageLine = (u: UsageRow, w: number, max: number): string => {
+    const name = fit(u.name, 12);
+    const uses = `${u.uses}`.padStart(4);
+    const today = `${u.today}`.padStart(3);
+    const d7 = `${u.last7}`.padStart(3);
+    const rl = `${u.rlHits}`.padStart(2);
+    const last = (u.lastUsed ? relTime(new Date(u.lastUsed)) : "never").padStart(6);
+    return fit(`${name}  uses ${uses}  today ${today}  7d ${d7}  rl ${rl}  ${last}  ${sparkline(u.spark, max)}`, w);
+  };
+
   // ── actions ─────────────────────────────────────────────────────────────────
   const launch = async (profile: Profile, args: string[]): Promise<never> => {
+    bumpUse(profile.name);
     teardown();
     const proc = Bun.spawn([claudeBin(), ...launchArgs(reg, profile.name), ...args], {
       env: buildChildEnv(profile),
@@ -168,6 +196,7 @@ export async function cmdUi(reg: Registry): Promise<void> {
   };
 
   const openSelected = () => {
+    if (view === "usage") return; // usage view is read-only
     const idx = visibleIndices();
     if (!idx.length) return;
     const i = idx[cursor];
@@ -204,9 +233,12 @@ export async function cmdUi(reg: Registry): Promise<void> {
           quit();
           break;
         case "\t":
-          view = view === "accounts" ? "sessions" : "accounts";
+          view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
           cursor = 0;
           offset = 0;
+          break;
+        case "r":
+          void refresh(true);
           break;
         case "/":
           searching = true;
@@ -234,19 +266,37 @@ export async function cmdUi(reg: Registry): Promise<void> {
     }
   }
 
+  const buildAccounts = (ids: Identity[], sess: SessionInfo[]): AccountRow[] => {
+    const counts: Record<string, number> = {};
+    for (const s of sess) counts[s.profile] = (counts[s.profile] ?? 0) + 1;
+    return profiles.map((p, i) => ({ profile: p, id: ids[i], sessions: counts[p.name] ?? 0 }));
+  };
+
+  // Full refresh re-reads identities (costly); light refresh only sessions + usage.
+  const refresh = async (full: boolean): Promise<void> => {
+    if (torn) return;
+    if (full) {
+      const [ids, sess] = await Promise.all([
+        Promise.all(profiles.map(getIdentity)),
+        listSessions(profiles),
+      ]);
+      accounts = buildAccounts(ids, sess);
+      sessions = sess;
+    } else {
+      sessions = await listSessions(profiles);
+    }
+    usage = usageRows(reg, loadState());
+    loading = false;
+    lastRefresh = Date.now();
+    render();
+  };
+
   // ── boot ────────────────────────────────────────────────────────────────────
   setup();
   render();
   process.on("exit", teardown);
-
-  Promise.all([Promise.all(profiles.map(getIdentity)), listSessions(profiles)]).then(([ids, sess]) => {
-    const counts: Record<string, number> = {};
-    for (const s of sess) counts[s.profile] = (counts[s.profile] ?? 0) + 1;
-    accounts = profiles.map((p, i) => ({ profile: p, id: ids[i], sessions: counts[p.name] ?? 0 }));
-    sessions = sess;
-    loading = false;
-    render();
-  });
+  void refresh(true);
+  timer = setInterval(() => void refresh(false), 4000);
 
   // Keep the process alive until an action or quit exits it.
   return new Promise<void>(() => {});

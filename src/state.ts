@@ -12,6 +12,13 @@ export interface ProfileState {
   lastRateLimited?: number;
   uses?: number;
   rlHits?: number;
+  daily?: Record<string, number>; // "YYYY-MM-DD" -> launches that day
+}
+
+const DAILY_KEEP_DAYS = 45;
+
+export function dayKey(ts: number): string {
+  return new Date(ts).toISOString().slice(0, 10);
 }
 
 export interface State {
@@ -39,8 +46,23 @@ function entry(s: State, name: string): ProfileState {
 
 export function recordUse(s: State, name: string): void {
   const e = entry(s, name);
-  e.lastUsed = Date.now();
+  const now = Date.now();
+  e.lastUsed = now;
   e.uses = (e.uses ?? 0) + 1;
+  e.daily = e.daily ?? {};
+  const day = dayKey(now);
+  e.daily[day] = (e.daily[day] ?? 0) + 1;
+  const cutoff = now - DAILY_KEEP_DAYS * 86_400_000;
+  for (const k of Object.keys(e.daily)) {
+    if (new Date(k + "T00:00:00Z").getTime() < cutoff) delete e.daily[k];
+  }
+}
+
+// Convenience: load, record a launch for `name`, save.
+export function bumpUse(name: string): void {
+  const s = loadState();
+  recordUse(s, name);
+  saveState(s);
 }
 
 export function recordRateLimit(s: State, name: string): void {

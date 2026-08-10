@@ -16,6 +16,7 @@ export const c = {
   magenta: wrap("35"),
   cyan: wrap("36"),
   gray: wrap("90"),
+  orange: wrap("38;5;208"),
 };
 
 export function stripAnsi(s: string): string {

@@ -72,11 +72,12 @@ ccx ui
 
 A zero-dependency, full-screen terminal picker:
 
-- **Accounts** and **Sessions** views — switch with `Tab`.
+- **Accounts**, **Sessions** and **Usage** views — cycle with `Tab`.
 - Navigate with `↑/↓` or `j/k`, jump with `g`/`G`.
 - `/` to search (live filter), `Enter` to open:
   - on an account → launch claude on it;
   - on a session → resume it on its owning account.
+- Auto-refreshes every few seconds; `r` forces a full refresh (re-reads identities).
 - `q` / `Esc` / `Ctrl-C` to quit.
 
 No Ink/React — it renders raw ANSI, so it ships inside the single compiled binary.
@@ -142,7 +143,11 @@ for the chosen profile automatically.
 
 ```sh
 ccx doctor      # environment + per-profile identity, MCP, skills, plugins, settings
+ccx usage       # per-profile launches, rate-limit hits, cooldown, 14-day sparkline
 ```
+
+`ccx use` / `resume` / `run` / `ui` record a launch per profile, so `ccx usage`
+(and the TUI's Usage view) show where your activity goes over time.
 
 ## Routing: "this repo → this account"
 
@@ -175,6 +180,7 @@ ccx use                         # no profile -> resolves from the current dir, t
 | `ccx plugin list\|add\|rm` | Layered plugins: shared vs per-profile (--plugin-dir) |
 | `ccx setting list\|edit` | Layered settings: shared base + per-profile overrides |
 | `ccx doctor` | Diagnose setup: identity, MCP, skills, plugins, settings |
+| `ccx usage` | Usage dashboard: launches, rate-limits, 14-day sparkline |
 | `ccx sessions [--account X] [--all]` | Cross-account sessions |
 | `ccx resume [<sessionId>]` | Resume a session (auto-bind) |
 | `ccx tmux [<profile>...]` | tmux dashboard: default account, or the ones passed as args |
@@ -229,7 +235,7 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 - ✅ **Phase 5** — layered MCP: shared + per-profile servers (`mcp`), injected at launch.
 - ✅ **Phase 6** — layered skills: shared vs per-profile (`skill`), via symlinks.
 - ✅ **Phase 7** — layered plugins + settings (`plugin`, `setting`) and `doctor`.
-- **Next** — quota/usage dashboards; live-refreshing TUI.
+- ✅ **Phase 8** — usage dashboard (`usage`, sparklines) + live-refreshing TUI with a Usage view.
 
 ## License
 

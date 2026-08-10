@@ -23,6 +23,7 @@ import { cmdSkill } from "./skills";
 import { cmdPlugin } from "./plugins";
 import { cmdSetting } from "./settings";
 import { cmdDoctor } from "./doctor";
+import { cmdUsage } from "./usage";
 
 const HELP = `${c.bold("ccx")} — Claude Context eXchange ${c.dim("(multi-account Claude Code, any terminal)")}
 
@@ -44,6 +45,7 @@ ${c.bold("COMMANDS")}
   ${c.cyan("plugin")} list|add|rm       Layered plugins: shared vs per-profile (--plugin-dir)
   ${c.cyan("setting")} list|edit        Layered settings: shared base + per-profile overrides
   ${c.cyan("doctor")}                   Diagnose setup: identity, MCP, skills, plugins, settings
+  ${c.cyan("usage")}                    Usage dashboard: launches, rate-limits, 14d sparkline
   ${c.cyan("sessions")} [--account X]   List sessions across all accounts [--all]
   ${c.cyan("resume")} [<sessionId>]     Resume a session (auto-binds the right account)
   ${c.cyan("tmux")} [<profile>...]      tmux dashboard: default account, or the ones passed as args
@@ -111,6 +113,9 @@ async function main() {
       return cmdSetting(reg, args);
     case "doctor":
       return cmdDoctor(reg);
+    case "usage":
+    case "stats":
+      return cmdUsage(reg);
     case undefined:
     case "help":
     case "-h":

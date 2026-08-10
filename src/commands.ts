@@ -17,7 +17,7 @@ import { getIdentity } from "./identity";
 import { listSessions, findOwner, type SessionInfo } from "./sessions";
 import { resolveAccount } from "./routing";
 import { getPool, pickPoolMember } from "./pool";
-import { loadState, saveState, recordUse } from "./state";
+import { bumpUse } from "./state";
 import { launchArgs } from "./launch";
 import { c, table, relTime, truncate } from "./ui";
 
@@ -147,15 +147,13 @@ export async function cmdUse(reg: Registry, args: string[]): Promise<void> {
     if (pool) {
       const name = pickPoolMember(reg, pool);
       profile = getProfile(reg, name);
-      const st = loadState();
-      recordUse(st, name);
-      saveState(st);
       console.error(c.dim(`→ claude on "${name}" (pool "${first}")`));
     } else {
       profile = getProfile(reg, first);
       console.error(c.dim(`→ claude on "${profile.name}" (${profile.dir})`));
     }
   }
+  bumpUse(profile.name);
   process.exit(await execClaude(profile, [...launchArgs(reg, profile.name), ...claudeArgs]));
 }
 
@@ -239,6 +237,7 @@ export async function cmdResume(reg: Registry, args: string[]): Promise<void> {
   }
 
   console.error(c.dim(`→ claude --resume ${id.slice(0, 8)} on "${owner.name}"`));
+  bumpUse(owner.name);
   process.exit(await execClaude(owner, [...launchArgs(reg, owner.name), "--resume", id]));
 }
 

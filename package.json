@@ -1,6 +1,6 @@
 {
   "name": "ccx",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Claude Context eXchange — terminal-agnostic multi-account control plane for Claude Code (\"env + exec\")",
   "type": "module",
   "bin": {
