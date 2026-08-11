@@ -49,24 +49,30 @@ Two properties follow:
 
 ## Install
 
-**Prebuilt binary** (no Bun needed) — from [Releases](https://github.com/Tmauc/ccx/releases):
+**Homebrew** (recommended):
 
 ```sh
-# macOS (Apple Silicon) — pick the asset matching your platform
-curl -L -o ccx https://github.com/Tmauc/ccx/releases/latest/download/ccx-darwin-arm64
-chmod +x ccx && mv ccx /usr/local/bin/
+brew install Tmauc/tap/ccx
+brew upgrade ccx          # update later
 ```
 
-Assets: `ccx-darwin-arm64`, `ccx-darwin-x64`, `ccx-linux-arm64`, `ccx-linux-x64` (checksums in `SHA256SUMS`).
+**Install script** (macOS/Linux, no Homebrew):
 
-**From source** (Bun):
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tmauc/ccx/main/install.sh | sh
+# pin a version:  CCX_VERSION=v0.5.0  (installs to ~/.local/bin by default)
+```
+
+Or download a binary from [Releases](https://github.com/Tmauc/ccx/releases)
+(`ccx-darwin-arm64`, `ccx-darwin-x64`, `ccx-linux-arm64`, `ccx-linux-x64`; checksums in `SHA256SUMS`).
+
+**From source** (Bun, for development):
 
 ```sh
 git clone https://github.com/Tmauc/ccx && cd ccx
 bun install
-bun link                 # makes `ccx` available globally
-# or build a standalone binary:
-bun run build            # -> dist/ccx
+bun link              # `ccx` runs your working copy (live edits)
+bun run build         # or build a standalone binary -> dist/ccx
 ```
 
 ## Getting started
