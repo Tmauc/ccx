@@ -122,6 +122,43 @@ A zero-dependency, full-screen terminal picker:
 
 No Ink/React — it renders raw ANSI, so it ships inside the single compiled binary.
 
+## Menu bar (macOS)
+
+Keep your accounts, recent sessions and usage one click away in the macOS menu
+bar — via [SwiftBar](https://github.com/swiftbar/SwiftBar) (or
+[xbar](https://github.com/matryer/xbar)). Same idea as `ccx ui`: ccx just emits
+the plugin data, the host renders it — no extra app, no code signing.
+
+```sh
+brew install swiftbar          # or: brew install --cask xbar
+```
+
+Then drop the wrapper into your plugin folder and refresh:
+
+```sh
+# SwiftBar: Preferences → set a plugin folder, e.g. ~/.config/swiftbar
+cp menubar/ccx.30s.sh ~/.config/swiftbar/ && chmod +x ~/.config/swiftbar/ccx.30s.sh
+```
+
+The menu shows, per account, its plan and live session count (green = logged in),
+recent sessions across all accounts, and a usage summary. Clicking an item opens
+a **new terminal window** running the real interactive command:
+
+- an account → `ccx use <account>`
+- a session → `ccx resume <id>` (auto-binds the owning account)
+- **Open ccx ui** → the full-screen picker
+
+The `30s` in the filename is the refresh interval — rename to taste
+(`ccx.1m.sh`, `ccx.10s.sh`). Under the hood the wrapper calls `ccx menubar`
+(the raw plugin output) and clicks call `ccx open <args…>`.
+
+Pick which terminal opens on click (default `terminal`):
+
+```jsonc
+// ~/.config/ccx/profiles.json
+{ "menubar": { "terminal": "iterm" } }   // "terminal" (Terminal.app) | "iterm"
+```
+
 ## Shared & per-profile MCP servers
 
 Some MCP servers you want everywhere, some only on one account (a Notion server
@@ -221,6 +258,7 @@ ccx use                         # no profile -> resolves from the current dir, t
 | `ccx setting list\|edit` | Layered settings: shared base + per-profile overrides |
 | `ccx doctor` | Diagnose setup: identity, MCP, skills, plugins, settings |
 | `ccx usage` | Usage dashboard: launches, rate-limits, 14-day sparkline |
+| `ccx menubar` | Emit the macOS menu bar plugin (SwiftBar/xbar) |
 | `ccx sessions [--account X] [--all]` | Cross-account sessions |
 | `ccx resume [<sessionId>]` | Resume a session (auto-bind) |
 | `ccx tmux [<profile>...]` | tmux dashboard: default account, or the ones passed as args |
@@ -276,6 +314,7 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 - ✅ **Phase 6** — layered skills: shared vs per-profile (`skill`), via symlinks.
 - ✅ **Phase 7** — layered plugins + settings (`plugin`, `setting`) and `doctor`.
 - ✅ **Phase 8** — usage dashboard (`usage`, sparklines) + live-refreshing TUI with a Usage view.
+- ✅ **Phase 9** — macOS menu bar plugin (`menubar`, SwiftBar/xbar): accounts, sessions & usage a click away.
 
 ## Development
 

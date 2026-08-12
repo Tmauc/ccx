@@ -46,6 +46,7 @@ export interface Registry {
   mcp?: { strict?: boolean };
   skills?: SkillEntry[];
   plugins?: PluginEntry[];
+  menubar?: { terminal?: string }; // which terminal `ccx open` launches ("terminal" | "iterm")
 }
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
@@ -72,6 +73,7 @@ export function loadRegistry(): Registry {
       mcp: raw.mcp,
       skills: raw.skills ?? [],
       plugins: raw.plugins ?? [],
+      menubar: raw.menubar,
     };
   } catch (e) {
     throw new Error(`Cannot read registry (${REGISTRY_PATH}): ${(e as Error).message}`);
