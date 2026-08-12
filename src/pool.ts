@@ -14,6 +14,7 @@ import {
   type State,
 } from "./state";
 import { launchArgs } from "./launch";
+import { ensureOnboarded } from "./onboarding";
 import { c, table, relTime } from "./ui";
 
 const RL_RE = /rate.?limit|usage limit|too many requests|\b429\b|overloaded|quota exceeded/i;
@@ -73,6 +74,7 @@ export async function cmdRun(reg: Registry, args: string[]): Promise<void> {
     const name = order[i];
     const profile = getProfile(reg, name);
     console.error(c.dim(`→ run on "${name}" (${i + 1}/${order.length})`));
+    ensureOnboarded(profile);
 
     const proc = Bun.spawn([bin, ...launchArgs(reg, name), ...claudeArgs], {
       env: buildChildEnv(profile),

@@ -8,6 +8,7 @@ import { getIdentity, type Identity } from "./identity";
 import { listSessions, type SessionInfo } from "./sessions";
 import { launchArgs } from "./launch";
 import { bumpUse, loadState } from "./state";
+import { ensureOnboarded } from "./onboarding";
 import { usageRows, sparkline, type UsageRow } from "./usage";
 import { relTime, truncate } from "./ui";
 import { basename } from "path";
@@ -187,6 +188,7 @@ export async function cmdUi(reg: Registry): Promise<void> {
   // ── actions ─────────────────────────────────────────────────────────────────
   const launch = async (profile: Profile, args: string[]): Promise<never> => {
     bumpUse(profile.name);
+    ensureOnboarded(profile);
     teardown();
     const proc = Bun.spawn([claudeBin(), ...launchArgs(reg, profile.name), ...args], {
       env: buildChildEnv(profile),

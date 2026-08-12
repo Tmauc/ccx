@@ -13,6 +13,7 @@ import {
   REGISTRY_PATH,
 } from "./config";
 import { buildChildEnv, claudeBin } from "./env";
+import { ensureOnboarded } from "./onboarding";
 import { getIdentity } from "./identity";
 import { listSessions, findOwner, type SessionInfo } from "./sessions";
 import { resolveAccount } from "./routing";
@@ -33,6 +34,7 @@ function ensureDir(profile: Profile): void {
 // Launch `claude` inheriting the current terminal ("exec") on the profile's account.
 async function execClaude(profile: Profile, args: string[]): Promise<number> {
   ensureDir(profile);
+  ensureOnboarded(profile);
   const proc = Bun.spawn([claudeBin(), ...args], {
     env: buildChildEnv(profile),
     stdio: ["inherit", "inherit", "inherit"],
