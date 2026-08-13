@@ -125,20 +125,20 @@ No Ink/React — it renders raw ANSI, so it ships inside the single compiled bin
 ## Menu bar (macOS)
 
 Keep your accounts, recent sessions and usage one click away in the macOS menu
-bar — via [SwiftBar](https://github.com/swiftbar/SwiftBar) (or
-[xbar](https://github.com/matryer/xbar)). Same idea as `ccx ui`: ccx just emits
-the plugin data, the host renders it — no extra app, no code signing.
+bar. **One command sets everything up:**
 
 ```sh
-brew install swiftbar          # or: brew install --cask xbar
+ccx menubar install
 ```
 
-Then drop the wrapper into your plugin folder and refresh:
+That's it. It installs the menu-bar host ([SwiftBar](https://github.com/swiftbar/SwiftBar))
+via Homebrew if needed, drops in the plugin, points SwiftBar at it, adds it to
+your login items and launches it. The icon appears — no files to copy, no
+folders to configure. Remove it any time with `ccx menubar uninstall`.
 
-```sh
-# SwiftBar: Preferences → set a plugin folder, e.g. ~/.config/swiftbar
-cp menubar/ccx.30s.sh ~/.config/swiftbar/ && chmod +x ~/.config/swiftbar/ccx.30s.sh
-```
+> A menu-bar icon needs a lightweight host app to run; ccx uses SwiftBar for
+> that and drives it for you. Same bet as `ccx ui`: ccx just emits the data, the
+> host renders it — no second toolchain, no code signing.
 
 The menu shows, per account, its plan and live session count (green = logged in),
 recent sessions across all accounts, and a usage summary. Clicking an item opens
@@ -148,16 +148,22 @@ a **new terminal window** running the real interactive command:
 - a session → `ccx resume <id>` (auto-binds the owning account)
 - **Open ccx ui** → the full-screen picker
 
-The `30s` in the filename is the refresh interval — rename to taste
-(`ccx.1m.sh`, `ccx.10s.sh`). Under the hood the wrapper calls `ccx menubar`
-(the raw plugin output) and clicks call `ccx open <args…>`.
-
-Pick which terminal opens on click (default `terminal`):
+Pick which terminal opens on click (default Terminal.app):
 
 ```jsonc
 // ~/.config/ccx/profiles.json
 { "menubar": { "terminal": "iterm" } }   // "terminal" (Terminal.app) | "iterm"
 ```
+
+<details>
+<summary>Manual / xbar setup</summary>
+
+`ccx menubar` prints the raw [SwiftBar](https://github.com/swiftbar/SwiftBar)/[xbar](https://github.com/matryer/xbar)
+plugin, and `menubar/ccx.30s.sh` is a ready-made wrapper. To wire it by hand,
+copy that file into your plugin folder and make it executable (the `30s` in the
+name is the refresh interval — rename to taste). Clicks call `ccx open <args…>`.
+
+</details>
 
 ## Shared & per-profile MCP servers
 

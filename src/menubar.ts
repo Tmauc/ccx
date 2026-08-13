@@ -6,8 +6,10 @@
 //
 // Clicking an item re-invokes `ccx open <args…>`, which launches the configured
 // terminal (Terminal.app / iTerm2) running the real interactive command.
-import { basename } from "path";
-import { type Registry, type Profile, listProfiles } from "./config";
+import { basename, join } from "path";
+import { homedir } from "os";
+import { existsSync, mkdirSync, writeFileSync, chmodSync, rmSync } from "fs";
+import { type Registry, type Profile, listProfiles, CCX_DIR } from "./config";
 import { getIdentity, type Identity } from "./identity";
 import { listSessions, type SessionInfo } from "./sessions";
 import { usageRows, type UsageRow } from "./usage";
@@ -16,6 +18,7 @@ import { c, relTime, truncate } from "./ui";
 
 const GRAY = "#8a8a8a";
 const MAX_SESSIONS = 8;
+const SWIFTBAR_BUNDLE = "com.ambar.SwiftBar";
 
 function die(msg: string): never {
   console.error(c.red("✗ ") + msg);
@@ -135,8 +138,17 @@ export function renderMenubar(d: MenubarData): string {
   return lines.join("\n") + "\n";
 }
 
-// ── ccx menubar : gather data, print the plugin ───────────────────────────────
-export async function cmdMenubar(reg: Registry): Promise<void> {
+// ── ccx menubar [install|uninstall] ───────────────────────────────────────────
+// Bare `ccx menubar` prints the plugin (what SwiftBar runs). The subcommands
+// automate the whole SwiftBar setup so users never touch it by hand.
+export async function cmdMenubar(reg: Registry, args: string[] = []): Promise<void> {
+  const sub = args[0];
+  if (sub === "install") return void menubarInstall(args.slice(1));
+  if (sub === "uninstall" || sub === "remove") return void menubarUninstall();
+  return emitPlugin(reg);
+}
+
+async function emitPlugin(reg: Registry): Promise<void> {
   const profiles = listProfiles(reg);
   const [ids, sessions] = await Promise.all([
     Promise.all(profiles.map(getIdentity)),
@@ -182,4 +194,165 @@ function launchTerminal(app: string, command: string): void {
       ? `tell application "iTerm"\n  activate\n  create window with default profile command "${esc}"\nend tell`
       : `tell application "Terminal"\n  activate\n  do script "${esc}"\nend tell`;
   Bun.spawn(["osascript", "-e", script], { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+}
+
+// ── one-command setup: `ccx menubar install` ──────────────────────────────────
+// The wrapper SwiftBar/xbar runs. Embedded (not read from the repo) so the
+// compiled binary can write it out on its own. Kept byte-identical to
+// menubar/ccx.30s.sh (a test enforces that).
+export const WRAPPER = `#!/usr/bin/env bash
+#
+# SwiftBar / xbar plugin for ccx — shows accounts, sessions and usage in the
+# macOS menu bar. The number in the filename (30s) is the refresh interval.
+#
+# <xbar.title>ccx</xbar.title>
+# <xbar.version>v1.0</xbar.version>
+# <xbar.author>ccx</xbar.author>
+# <xbar.desc>Multi-account Claude Code control plane in the menu bar.</xbar.desc>
+# <xbar.dependencies>ccx</xbar.dependencies>
+# <swiftbar.hideAbout>false</swiftbar.hideAbout>
+# <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
+# <swiftbar.hideLastUpdated>false</swiftbar.hideLastUpdated>
+#
+# Install: copy this file into your SwiftBar/xbar plugin folder (or symlink it),
+# make it executable, and refresh. See the README "Menu bar" section.
+
+# SwiftBar runs plugins with a minimal PATH; add the common install locations.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.bun/bin:$PATH"
+
+if ! command -v ccx >/dev/null 2>&1; then
+  echo ":exclamationmark.triangle: ccx | sfimage=exclamationmark.triangle color=orange"
+  echo "---"
+  echo "ccx not found on PATH | color=#8a8a8a"
+  echo "Install it: https://github.com/Tmauc/ccx | href=https://github.com/Tmauc/ccx"
+  exit 0
+fi
+
+exec ccx menubar
+`;
+
+function sh(cmd: string[]): { code: number; out: string } {
+  const r = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+  return { code: r.exitCode ?? 1, out: new TextDecoder().decode(r.stdout).trim() };
+}
+
+function ok(msg: string): void {
+  console.log(c.green("✓ ") + msg);
+}
+function info(msg: string): void {
+  console.log(c.dim("→ ") + msg);
+}
+
+// Locate SwiftBar.app (standard folders, then Spotlight by bundle id).
+function findSwiftBar(): string | undefined {
+  for (const p of ["/Applications/SwiftBar.app", join(homedir(), "Applications/SwiftBar.app")]) {
+    if (existsSync(p)) return p;
+  }
+  const { code, out } = sh(["mdfind", `kMDItemCFBundleIdentifier == '${SWIFTBAR_BUNDLE}'`]);
+  return code === 0 && out ? out.split("\n")[0] : undefined;
+}
+
+// SwiftBar's configured plugin directory (empty on a fresh install).
+function readPluginDir(): string | undefined {
+  const { code, out } = sh(["defaults", "read", SWIFTBAR_BUNDLE, "PluginDirectory"]);
+  return code === 0 && out ? out : undefined;
+}
+
+function installLoginItem(app: string): void {
+  const script = `tell application "System Events"
+  if exists login item "SwiftBar" then delete login item "SwiftBar"
+  make login item at end with properties {path:"${app}", hidden:false}
+end tell`;
+  try {
+    Bun.spawnSync(["osascript", "-e", script], { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+  } catch {
+    // best-effort — SwiftBar also has its own "Launch at Login" toggle.
+  }
+}
+
+function menubarInstall(args: string[]): void {
+  if (process.platform !== "darwin") die("`ccx menubar install` is macOS-only (SwiftBar).");
+  const assumeYes = args.includes("-y") || args.includes("--yes");
+
+  // 1. Ensure SwiftBar (the menu-bar host).
+  let app = findSwiftBar();
+  if (!app) {
+    const brew = Bun.which("brew");
+    if (!brew) {
+      die(
+        "SwiftBar isn't installed and Homebrew wasn't found.\n" +
+          "  Install SwiftBar from https://github.com/swiftbar/SwiftBar then re-run `ccx menubar install`."
+      );
+    }
+    const proceed =
+      assumeYes ||
+      (process.stdin.isTTY
+        ? confirm("Install SwiftBar (the menu-bar host) now via 'brew install --cask swiftbar'?")
+        : false);
+    if (!proceed) {
+      die(
+        "SwiftBar is required. Install it, or re-run with --yes:\n" +
+          "  brew install --cask swiftbar   (then: ccx menubar install)"
+      );
+    }
+    info("Installing SwiftBar via Homebrew…");
+    const r = Bun.spawnSync([brew, "install", "--cask", "swiftbar"], {
+      stdout: "inherit",
+      stderr: "inherit",
+      stdin: "inherit",
+    });
+    if (r.exitCode !== 0) die("Homebrew failed to install SwiftBar.");
+    app = findSwiftBar();
+    if (!app) die("SwiftBar installed but couldn't be located. Open it once, then re-run.");
+  }
+
+  // 2. Choose the plugin directory: reuse SwiftBar's if already set (don't hide
+  //    the user's other plugins), otherwise a dedicated ccx folder we own.
+  let dir = readPluginDir();
+  let dirWasSet = false;
+  if (!dir) {
+    dir = join(CCX_DIR, "menubar");
+    dirWasSet = true;
+  }
+  mkdirSync(dir, { recursive: true });
+
+  // 3. Write the plugin and make it executable.
+  const target = join(dir, "ccx.30s.sh");
+  writeFileSync(target, WRAPPER);
+  chmodSync(target, 0o755);
+  ok(`Plugin installed: ${c.dim(target)}`);
+
+  // 4. Point SwiftBar at our folder if it had none.
+  if (dirWasSet) {
+    sh(["defaults", "write", SWIFTBAR_BUNDLE, "PluginDirectory", "-string", dir]);
+    info(`SwiftBar plugin folder set to ${c.dim(dir)}`);
+  }
+
+  // 5. Launch, add to login items, refresh.
+  installLoginItem(app);
+  sh(["open", "-a", "SwiftBar"]);
+  sh(["open", `swiftbar://refreshallplugins`]); // no-op if SwiftBar ignores the scheme
+
+  console.log();
+  ok("ccx is now in your menu bar. 🎉");
+  console.log(
+    c.dim(
+      "If you don't see it, click the SwiftBar icon → Preferences and set the\n" +
+        `plugin folder to ${dir}. macOS may ask to allow controlling System Events (login item).`
+    )
+  );
+}
+
+function menubarUninstall(): void {
+  if (process.platform !== "darwin") die("`ccx menubar uninstall` is macOS-only.");
+  const dir = readPluginDir() ?? join(CCX_DIR, "menubar");
+  const target = join(dir, "ccx.30s.sh");
+  if (existsSync(target)) {
+    rmSync(target);
+    ok(`Removed ${c.dim(target)}`);
+  } else {
+    info("No ccx plugin found; nothing to remove.");
+  }
+  sh(["open", `swiftbar://refreshallplugins`]);
+  console.log(c.dim("SwiftBar itself was left installed (you may use it for other plugins)."));
 }

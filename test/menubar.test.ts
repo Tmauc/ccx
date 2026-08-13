@@ -1,5 +1,7 @@
 import { test, expect } from "bun:test";
-import { item, renderMenubar, ccxBin, type MenubarData } from "../src/menubar";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { item, renderMenubar, ccxBin, WRAPPER, type MenubarData } from "../src/menubar";
 import type { Profile } from "../src/config";
 
 const prof = (name: string): Profile => ({ name, dir: `/tmp/${name}`, auth: "oauth" });
@@ -98,4 +100,14 @@ test("global actions include ui and refresh", () => {
 test("ccxBin falls back to the PATH name outside a compiled binary", () => {
   // In tests process.execPath is bun, not ccx.
   expect(ccxBin()).toBe("ccx");
+});
+
+test("embedded WRAPPER matches the committed plugin file (no drift)", () => {
+  const onDisk = readFileSync(join(import.meta.dir, "..", "menubar", "ccx.30s.sh"), "utf8");
+  expect(WRAPPER).toBe(onDisk);
+});
+
+test("WRAPPER is a runnable SwiftBar plugin that calls `ccx menubar`", () => {
+  expect(WRAPPER.startsWith("#!/usr/bin/env bash")).toBe(true);
+  expect(WRAPPER).toContain("exec ccx menubar");
 });
