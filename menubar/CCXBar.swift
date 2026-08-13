@@ -69,6 +69,7 @@ struct Clickable: Decodable {
 }
 
 struct MenubarData: Decodable {
+    let icon: String?
     let loggedIn: Int
     let accounts: [Clickable]
     let sessions: [Clickable]
@@ -155,8 +156,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         let n = data?.loggedIn ?? 0
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-        if let img = NSImage(systemSymbolName: "person.2.fill", accessibilityDescription: "ccx")?
-            .withSymbolConfiguration(config) {
+        let wanted = data?.icon ?? "cpu.fill"
+        let img = NSImage(systemSymbolName: wanted, accessibilityDescription: "ccx")
+            ?? NSImage(systemSymbolName: "cpu.fill", accessibilityDescription: "ccx")
+        if let img = img?.withSymbolConfiguration(config) {
             img.isTemplate = true
             button.image = img
             button.imagePosition = .imageLeading

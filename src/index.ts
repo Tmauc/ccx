@@ -48,6 +48,7 @@ ${c.bold("COMMANDS")}
   ${c.cyan("doctor")}                   Diagnose setup: identity, MCP, skills, plugins, settings
   ${c.cyan("usage")}                    Usage dashboard: launches, rate-limits, 14d sparkline
   ${c.cyan("menubar install")}          Build & install the native macOS menu bar app
+  ${c.cyan("menubar icon")} [<symbol>]  Show or change the menu bar icon (SF Symbol)
   ${c.cyan("sessions")} [--account X]   List sessions across all accounts [--all]
   ${c.cyan("resume")} [<sessionId>]     Resume a session (auto-binds the right account)
   ${c.cyan("tmux")} [<profile>...]      tmux dashboard: default account, or the ones passed as args

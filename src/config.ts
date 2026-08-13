@@ -46,7 +46,10 @@ export interface Registry {
   mcp?: { strict?: boolean };
   skills?: SkillEntry[];
   plugins?: PluginEntry[];
-  menubar?: { terminal?: string }; // which terminal `ccx open` launches ("terminal" | "iterm")
+  menubar?: {
+    terminal?: string; // which terminal `ccx open` launches ("terminal" | "iterm")
+    icon?: string; // SF Symbol name for the menu bar icon (e.g. "cpu.fill")
+  };
 }
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");

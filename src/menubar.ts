@@ -7,7 +7,7 @@
 import { basename, join } from "path";
 import { homedir, tmpdir } from "os";
 import { existsSync, mkdirSync, writeFileSync, rmSync } from "fs";
-import { type Registry, listProfiles } from "./config";
+import { type Registry, listProfiles, saveRegistry } from "./config";
 import { getIdentity, type Identity } from "./identity";
 import { listSessions, type SessionInfo } from "./sessions";
 import { usageRows } from "./usage";
@@ -20,6 +20,7 @@ import { SWIFT_SRC, INFO_PLIST } from "./menubar-embed";
 export { SWIFT_SRC, INFO_PLIST };
 
 const MAX_SESSIONS = 8;
+const DEFAULT_ICON = "cpu.fill"; // SF Symbol; robot/machine vibe. Change with `ccx menubar icon`.
 
 function die(msg: string): never {
   console.error(c.red("✗ ") + msg);
@@ -53,6 +54,7 @@ export interface MenubarEntry {
   args: string[]; // passed to `ccx open <args…>` on click
 }
 export interface MenubarJson {
+  icon: string; // SF Symbol name for the menu bar icon
   loggedIn: number;
   accounts: MenubarEntry[];
   sessions: MenubarEntry[];
@@ -103,6 +105,7 @@ export async function buildMenubarData(reg: Registry): Promise<MenubarJson> {
   );
 
   return {
+    icon: reg.menubar?.icon ?? DEFAULT_ICON,
     loggedIn: accounts.filter((a) => a.args[0] === "use").length,
     accounts,
     sessions: sessionEntries,
@@ -118,8 +121,35 @@ export async function cmdMenubar(reg: Registry, args: string[] = []): Promise<vo
   const sub = args[0];
   if (sub === "install") return void menubarInstall();
   if (sub === "uninstall" || sub === "remove") return void menubarUninstall();
+  if (sub === "icon") return void menubarIcon(reg, args[1]);
   const data = await buildMenubarData(reg);
   process.stdout.write(JSON.stringify(data) + "\n");
+}
+
+// Suggested icons (all verified to exist as SF Symbols).
+const ICON_SUGGESTIONS = [
+  "cpu.fill",
+  "memorychip.fill",
+  "brain.filled.head.profile",
+  "apple.intelligence",
+  "sparkles",
+  "person.2.fill",
+];
+
+// ── ccx menubar icon [<sf-symbol>] : change the menu bar icon (live) ───────────
+function menubarIcon(reg: Registry, name?: string): void {
+  const current = reg.menubar?.icon ?? DEFAULT_ICON;
+  if (!name) {
+    console.log(`Current menu bar icon: ${c.cyan(current)}`);
+    console.log(c.dim("Set another SF Symbol:  ") + c.cyan("ccx menubar icon <name>"));
+    console.log(c.dim("Suggestions: ") + ICON_SUGGESTIONS.map((s) => c.cyan(s)).join(c.dim(", ")));
+    console.log(c.dim("Browse names in Apple's free SF Symbols app."));
+    return;
+  }
+  reg.menubar = { ...reg.menubar, icon: name };
+  saveRegistry(reg);
+  ok(`Menu bar icon set to ${c.cyan(name)}.`);
+  console.log(c.dim("It updates within ~20s (or open the menu to refresh now)."));
 }
 
 // ── ccx open <ccx-args…> : run a ccx command in a fresh terminal window ────────
