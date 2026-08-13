@@ -1,154 +1,86 @@
-// Phase 9 — macOS menu bar plugin (SwiftBar / xbar).
-// ccx never owns a menu bar app: instead `ccx menubar` emits the SwiftBar plugin
-// format on stdout, and a tiny wrapper script (menubar/ccx.30s.sh) lets SwiftBar
-// render it. Same bet as `ccx ui`: ccx produces data, a host displays it — no
-// second toolchain, no code signing, still a single binary.
-//
-// Clicking an item re-invokes `ccx open <args…>`, which launches the configured
-// terminal (Terminal.app / iTerm2) running the real interactive command.
+// Phase 9 — native macOS menu bar app (CCXBar).
+// ccx owns no menu bar logic: `ccx menubar` prints JSON, and the tiny native
+// app (menubar/CCXBar.swift) renders it — clicking an item runs `ccx open
+// <args…>`, which opens a terminal on the real interactive command. Same bet as
+// `ccx ui`: ccx produces the data, a host displays it. No third-party menu bar
+// host, no folder pickers — just a self-contained .app built with `swiftc`.
 import { basename, join } from "path";
-import { homedir } from "os";
-import { existsSync, mkdirSync, writeFileSync, chmodSync, rmSync } from "fs";
-import { type Registry, type Profile, listProfiles, CCX_DIR } from "./config";
+import { homedir, tmpdir } from "os";
+import { existsSync, mkdirSync, writeFileSync, rmSync } from "fs";
+import { type Registry, listProfiles } from "./config";
 import { getIdentity, type Identity } from "./identity";
 import { listSessions, type SessionInfo } from "./sessions";
-import { usageRows, type UsageRow } from "./usage";
+import { usageRows } from "./usage";
 import { loadState, cooldownRemaining } from "./state";
 import { c, relTime, truncate } from "./ui";
+// Native app source, embedded (base64) so the compiled binary can build it
+// without the repo. Regenerate with `bun scripts/embed-menubar.ts`.
+import { SWIFT_SRC, INFO_PLIST } from "./menubar-embed";
 
-const GRAY = "#8a8a8a";
+export { SWIFT_SRC, INFO_PLIST };
+
 const MAX_SESSIONS = 8;
-const SWIFTBAR_BUNDLE = "com.ambar.SwiftBar";
 
 function die(msg: string): never {
   console.error(c.red("✗ ") + msg);
   process.exit(1);
 }
+function ok(msg: string): void {
+  console.log(c.green("✓ ") + msg);
+}
+function info(msg: string): void {
+  console.log(c.dim("→ ") + msg);
+}
+function sh(cmd: string[]): { code: number; out: string; err: string } {
+  const r = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  return {
+    code: r.exitCode ?? 1,
+    out: new TextDecoder().decode(r.stdout).trim(),
+    err: new TextDecoder().decode(r.stderr).trim(),
+  };
+}
 
-// The ccx executable to re-invoke from menu actions. When installed (a compiled
-// binary) process.execPath IS ccx; in dev (bun run …) fall back to the PATH name.
+// The ccx executable to re-invoke. When installed (a compiled binary)
+// process.execPath IS ccx; in dev (bun run …) fall back to the PATH name.
 export function ccxBin(): string {
   const p = process.execPath;
   return p && basename(p) === "ccx" ? p : "ccx";
 }
 
-// ── SwiftBar line building ────────────────────────────────────────────────────
-type ParamVal = string | number | boolean;
-
-// Render one menu line "title | key=val key=\"val with space\"". `depth` prefixes
-// `--` per level to nest under the previous top-level item (SwiftBar submenus).
-export function item(title: string, params: Record<string, ParamVal> = {}, depth = 0): string {
-  const safe = title.replace(/\|/g, "¦").replace(/[\r\n]+/g, " ");
-  const parts = Object.entries(params).map(([k, v]) => {
-    const val = String(v);
-    return /[\s"]/.test(val) ? `${k}="${val.replace(/"/g, '\\"')}"` : `${k}=${val}`;
-  });
-  const prefix = "--".repeat(depth);
-  return prefix + (parts.length ? `${safe} | ${parts.join(" ")}` : safe);
+// ── data feed: `ccx menubar` → JSON consumed by CCXBar.app ─────────────────────
+export interface MenubarEntry {
+  label: string;
+  args: string[]; // passed to `ccx open <args…>` on click
+}
+export interface MenubarJson {
+  loggedIn: number;
+  accounts: MenubarEntry[];
+  sessions: MenubarEntry[];
+  usageTitle: string;
+  usageLines: string[];
 }
 
-// A menu action that re-invokes ccx (never opens a terminal itself: `ccx open`
-// does). refresh=true re-runs the plugin right after so the menu updates.
-function action(ccx: string, args: string[]): Record<string, ParamVal> {
-  const params: Record<string, ParamVal> = { bash: ccx };
-  args.forEach((a, i) => (params[`param${i}`] = a));
-  params.terminal = false;
-  params.refresh = true;
-  return params;
+// Pure formatters (exported for tests).
+export function accountEntry(
+  name: string,
+  id: Identity,
+  sessions: number,
+  cooldownMs: number
+): MenubarEntry {
+  if (!id.loggedIn) return { label: `○ ${name} — logged out`, args: ["login", name] };
+  const plan = id.subscriptionType ?? id.authMethod ?? "—";
+  const cd = cooldownMs > 0 ? ` · cooldown ${Math.ceil(cooldownMs / 60000)}m` : "";
+  return { label: `● ${name} — ${plan}${cd} · ${sessions} sess`, args: ["use", name] };
 }
 
-export interface MenubarAccount {
-  profile: Profile;
-  id: Identity;
-  sessions: number;
-  cooldownMs: number;
+export function sessionEntry(s: SessionInfo): MenubarEntry {
+  const project = s.cwd ? basename(s.cwd) : s.slug ?? "session";
+  const branch = s.gitBranch && s.gitBranch !== "HEAD" ? ` · ${s.gitBranch}` : "";
+  const label = `${truncate(project, 22)}${branch} · ${relTime(s.mtime)} (${s.profile})`;
+  return { label, args: ["resume", s.sessionId] };
 }
 
-export interface MenubarData {
-  ccx: string;
-  accounts: MenubarAccount[];
-  sessions: SessionInfo[];
-  usage: UsageRow[];
-}
-
-// Pure renderer — takes gathered data, returns the SwiftBar plugin text.
-export function renderMenubar(d: MenubarData): string {
-  const { ccx } = d;
-  const loggedIn = d.accounts.filter((a) => a.id.loggedIn).length;
-  const anyCooldown = d.accounts.some((a) => a.cooldownMs > 0);
-  const lines: string[] = [];
-
-  // Title (menu bar). SF Symbol adapts to light/dark; number = logged-in count.
-  const titleParams: Record<string, ParamVal> = { sfimage: "person.2.fill" };
-  if (!loggedIn) titleParams.color = "#d05050";
-  else if (anyCooldown) titleParams.color = "orange";
-  lines.push(item(`${loggedIn}`, titleParams));
-  lines.push("---");
-
-  // Accounts.
-  lines.push(item("Accounts", { color: GRAY, size: 11 }));
-  for (const a of d.accounts) {
-    if (a.id.loggedIn) {
-      const plan = a.id.subscriptionType ?? a.id.authMethod ?? "—";
-      const cd = a.cooldownMs > 0 ? ` · cooldown ${Math.ceil(a.cooldownMs / 60000)}m` : "";
-      lines.push(
-        item(`● ${a.profile.name} · ${plan} · ${a.sessions} sess${cd}`, {
-          color: a.cooldownMs > 0 ? "orange" : "green",
-          ...action(ccx, ["open", "use", a.profile.name]),
-        })
-      );
-      const email = a.id.email ?? a.id.orgName;
-      if (email) lines.push(item(email, { color: GRAY, size: 11 }, 1));
-      lines.push(item("Resume latest…", action(ccx, ["open", "resume"]), 1));
-    } else {
-      lines.push(item(`○ ${a.profile.name} · logged out`, { color: GRAY }));
-      lines.push(item("Sign in", action(ccx, ["open", "login", a.profile.name]), 1));
-    }
-  }
-  lines.push("---");
-
-  // Recent sessions across all accounts.
-  lines.push(item("Recent sessions", { color: GRAY, size: 11 }));
-  if (!d.sessions.length) {
-    lines.push(item("no sessions yet", { color: GRAY, disabled: true }));
-  } else {
-    for (const s of d.sessions.slice(0, MAX_SESSIONS)) {
-      const project = s.cwd ? basename(s.cwd) : s.slug ?? "session";
-      const branch = s.gitBranch && s.gitBranch !== "HEAD" ? ` · ${s.gitBranch}` : "";
-      const label = `${truncate(project, 22)}${branch} · ${relTime(s.mtime)} (${s.profile})`;
-      lines.push(item(label, action(ccx, ["open", "resume", s.sessionId])));
-    }
-  }
-  lines.push("---");
-
-  // Usage summary + per-account breakdown.
-  const today = d.usage.reduce((n, u) => n + u.today, 0);
-  const last7 = d.usage.reduce((n, u) => n + u.last7, 0);
-  lines.push(item(`Usage · today ${today} · 7d ${last7}`, { color: GRAY, size: 11 }));
-  for (const u of d.usage) {
-    lines.push(
-      item(`${u.name} · today ${u.today} · 7d ${u.last7} · rl ${u.rlHits}`, { size: 12 }, 1)
-    );
-  }
-  lines.push("---");
-
-  // Global actions.
-  lines.push(item("Open ccx ui", action(ccx, ["open", "ui"])));
-  lines.push(item("Refresh", { refresh: true }));
-  return lines.join("\n") + "\n";
-}
-
-// ── ccx menubar [install|uninstall] ───────────────────────────────────────────
-// Bare `ccx menubar` prints the plugin (what SwiftBar runs). The subcommands
-// automate the whole SwiftBar setup so users never touch it by hand.
-export async function cmdMenubar(reg: Registry, args: string[] = []): Promise<void> {
-  const sub = args[0];
-  if (sub === "install") return void menubarInstall(args.slice(1));
-  if (sub === "uninstall" || sub === "remove") return void menubarUninstall();
-  return emitPlugin(reg);
-}
-
-async function emitPlugin(reg: Registry): Promise<void> {
+export async function buildMenubarData(reg: Registry): Promise<MenubarJson> {
   const profiles = listProfiles(reg);
   const [ids, sessions] = await Promise.all([
     Promise.all(profiles.map(getIdentity)),
@@ -157,24 +89,40 @@ async function emitPlugin(reg: Registry): Promise<void> {
   const state = loadState();
   const counts: Record<string, number> = {};
   for (const s of sessions) counts[s.profile] = (counts[s.profile] ?? 0) + 1;
-  const accounts: MenubarAccount[] = profiles.map((p, i) => ({
-    profile: p,
-    id: ids[i],
-    sessions: counts[p.name] ?? 0,
-    cooldownMs: cooldownRemaining(state, p.name),
-  }));
-  const data: MenubarData = {
-    ccx: ccxBin(),
+
+  const accounts = profiles.map((p, i) =>
+    accountEntry(p.name, ids[i], counts[p.name] ?? 0, cooldownRemaining(state, p.name))
+  );
+  const sessionEntries = sessions.slice(0, MAX_SESSIONS).map(sessionEntry);
+
+  const usage = usageRows(reg, state);
+  const today = usage.reduce((n, u) => n + u.today, 0);
+  const last7 = usage.reduce((n, u) => n + u.last7, 0);
+  const usageLines = usage.map(
+    (u) => `${u.name} · today ${u.today} · 7d ${u.last7} · rl ${u.rlHits}`
+  );
+
+  return {
+    loggedIn: accounts.filter((a) => a.args[0] === "use").length,
     accounts,
-    sessions,
-    usage: usageRows(reg, state),
+    sessions: sessionEntries,
+    usageTitle: `today ${today} · 7d ${last7}`,
+    usageLines,
   };
-  process.stdout.write(renderMenubar(data));
+}
+
+// ── ccx menubar [install|uninstall] ───────────────────────────────────────────
+// Bare `ccx menubar` prints the JSON the app consumes. Subcommands build/remove
+// the native app.
+export async function cmdMenubar(reg: Registry, args: string[] = []): Promise<void> {
+  const sub = args[0];
+  if (sub === "install") return void menubarInstall();
+  if (sub === "uninstall" || sub === "remove") return void menubarUninstall();
+  const data = await buildMenubarData(reg);
+  process.stdout.write(JSON.stringify(data) + "\n");
 }
 
 // ── ccx open <ccx-args…> : run a ccx command in a fresh terminal window ────────
-// Used by menu actions: `ccx open use personal` opens the configured terminal
-// running `ccx use personal`. Terminal app is configurable (registry.menubar).
 export function cmdOpen(reg: Registry, args: string[]): void {
   if (!args.length) die("usage: ccx open <ccx-args…>");
   const app = (reg.menubar?.terminal ?? "terminal").toLowerCase();
@@ -186,7 +134,6 @@ function shQuote(s: string): string {
   return /^[\w./:@=-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
-// Open a new terminal window running `command`, via AppleScript.
 function launchTerminal(app: string, command: string): void {
   const esc = command.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const script =
@@ -196,163 +143,66 @@ function launchTerminal(app: string, command: string): void {
   Bun.spawn(["osascript", "-e", script], { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
 }
 
-// ── one-command setup: `ccx menubar install` ──────────────────────────────────
-// The wrapper SwiftBar/xbar runs. Embedded (not read from the repo) so the
-// compiled binary can write it out on its own. Kept byte-identical to
-// menubar/ccx.30s.sh (a test enforces that).
-export const WRAPPER = `#!/usr/bin/env bash
-#
-# SwiftBar / xbar plugin for ccx — shows accounts, sessions and usage in the
-# macOS menu bar. The number in the filename (30s) is the refresh interval.
-#
-# <xbar.title>ccx</xbar.title>
-# <xbar.version>v1.0</xbar.version>
-# <xbar.author>ccx</xbar.author>
-# <xbar.desc>Multi-account Claude Code control plane in the menu bar.</xbar.desc>
-# <xbar.dependencies>ccx</xbar.dependencies>
-# <swiftbar.hideAbout>false</swiftbar.hideAbout>
-# <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
-# <swiftbar.hideLastUpdated>false</swiftbar.hideLastUpdated>
-#
-# Install: copy this file into your SwiftBar/xbar plugin folder (or symlink it),
-# make it executable, and refresh. See the README "Menu bar" section.
+// ── one-command native install: `ccx menubar install` ─────────────────────────
+const APP_PATH = () => join(homedir(), "Applications", "CCXBar.app");
 
-# SwiftBar runs plugins with a minimal PATH; add the common install locations.
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.bun/bin:$PATH"
-
-if ! command -v ccx >/dev/null 2>&1; then
-  echo ":exclamationmark.triangle: ccx | sfimage=exclamationmark.triangle color=orange"
-  echo "---"
-  echo "ccx not found on PATH | color=#8a8a8a"
-  echo "Install it: https://github.com/Tmauc/ccx | href=https://github.com/Tmauc/ccx"
-  exit 0
-fi
-
-exec ccx menubar
-`;
-
-function sh(cmd: string[]): { code: number; out: string } {
-  const r = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-  return { code: r.exitCode ?? 1, out: new TextDecoder().decode(r.stdout).trim() };
-}
-
-function ok(msg: string): void {
-  console.log(c.green("✓ ") + msg);
-}
-function info(msg: string): void {
-  console.log(c.dim("→ ") + msg);
-}
-
-// Locate SwiftBar.app (standard folders, then Spotlight by bundle id).
-function findSwiftBar(): string | undefined {
-  for (const p of ["/Applications/SwiftBar.app", join(homedir(), "Applications/SwiftBar.app")]) {
-    if (existsSync(p)) return p;
+function menubarInstall(): void {
+  if (process.platform !== "darwin") die("The menu bar app is macOS-only.");
+  if (!Bun.which("swiftc")) {
+    die(
+      "The Swift toolchain (swiftc) isn't installed — it builds the tiny menu bar app.\n" +
+        "  Install it once:  xcode-select --install\n" +
+        "  then re-run:      ccx menubar install"
+    );
   }
-  const { code, out } = sh(["mdfind", `kMDItemCFBundleIdentifier == '${SWIFTBAR_BUNDLE}'`]);
-  return code === 0 && out ? out.split("\n")[0] : undefined;
-}
+  const dest = APP_PATH();
+  mkdirSync(join(homedir(), "Applications"), { recursive: true });
+  sh(["killall", "CCXBar"]); // stop a previous instance if we're updating
 
-// SwiftBar's configured plugin directory (empty on a fresh install).
-function readPluginDir(): string | undefined {
-  const { code, out } = sh(["defaults", "read", SWIFTBAR_BUNDLE, "PluginDirectory"]);
-  return code === 0 && out ? out : undefined;
-}
+  info("Building the menu bar app (swiftc)…");
+  buildApp(dest);
+  ok(`Installed ${c.dim(dest)}`);
 
-function installLoginItem(app: string): void {
-  const script = `tell application "System Events"
-  if exists login item "SwiftBar" then delete login item "SwiftBar"
-  make login item at end with properties {path:"${app}", hidden:false}
-end tell`;
-  try {
-    Bun.spawnSync(["osascript", "-e", script], { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
-  } catch {
-    // best-effort — SwiftBar also has its own "Launch at Login" toggle.
-  }
-}
-
-function menubarInstall(args: string[]): void {
-  if (process.platform !== "darwin") die("`ccx menubar install` is macOS-only (SwiftBar).");
-  const assumeYes = args.includes("-y") || args.includes("--yes");
-
-  // 1. Ensure SwiftBar (the menu-bar host).
-  let app = findSwiftBar();
-  if (!app) {
-    const brew = Bun.which("brew");
-    if (!brew) {
-      die(
-        "SwiftBar isn't installed and Homebrew wasn't found.\n" +
-          "  Install SwiftBar from https://github.com/swiftbar/SwiftBar then re-run `ccx menubar install`."
-      );
-    }
-    const proceed =
-      assumeYes ||
-      (process.stdin.isTTY
-        ? confirm("Install SwiftBar (the menu-bar host) now via 'brew install --cask swiftbar'?")
-        : false);
-    if (!proceed) {
-      die(
-        "SwiftBar is required. Install it, or re-run with --yes:\n" +
-          "  brew install --cask swiftbar   (then: ccx menubar install)"
-      );
-    }
-    info("Installing SwiftBar via Homebrew…");
-    const r = Bun.spawnSync([brew, "install", "--cask", "swiftbar"], {
-      stdout: "inherit",
-      stderr: "inherit",
-      stdin: "inherit",
-    });
-    if (r.exitCode !== 0) die("Homebrew failed to install SwiftBar.");
-    app = findSwiftBar();
-    if (!app) die("SwiftBar installed but couldn't be located. Open it once, then re-run.");
-  }
-
-  // 2. Choose the plugin directory: reuse SwiftBar's if already set (don't hide
-  //    the user's other plugins), otherwise a dedicated ccx folder we own.
-  let dir = readPluginDir();
-  let dirWasSet = false;
-  if (!dir) {
-    dir = join(CCX_DIR, "menubar");
-    dirWasSet = true;
-  }
-  mkdirSync(dir, { recursive: true });
-
-  // 3. Write the plugin and make it executable.
-  const target = join(dir, "ccx.30s.sh");
-  writeFileSync(target, WRAPPER);
-  chmodSync(target, 0o755);
-  ok(`Plugin installed: ${c.dim(target)}`);
-
-  // 4. Point SwiftBar at our folder if it had none.
-  if (dirWasSet) {
-    sh(["defaults", "write", SWIFTBAR_BUNDLE, "PluginDirectory", "-string", dir]);
-    info(`SwiftBar plugin folder set to ${c.dim(dir)}`);
-  }
-
-  // 5. Launch, add to login items, refresh.
-  installLoginItem(app);
-  sh(["open", "-a", "SwiftBar"]);
-  sh(["open", `swiftbar://refreshallplugins`]); // no-op if SwiftBar ignores the scheme
-
+  sh(["open", dest]);
   console.log();
   ok("ccx is now in your menu bar. 🎉");
   console.log(
     c.dim(
-      "If you don't see it, click the SwiftBar icon → Preferences and set the\n" +
-        `plugin folder to ${dir}. macOS may ask to allow controlling System Events (login item).`
+      "It added itself to Login Items, so it comes back after a reboot.\n" +
+        "Remove it any time with `ccx menubar uninstall`."
     )
   );
 }
 
-function menubarUninstall(): void {
-  if (process.platform !== "darwin") die("`ccx menubar uninstall` is macOS-only.");
-  const dir = readPluginDir() ?? join(CCX_DIR, "menubar");
-  const target = join(dir, "ccx.30s.sh");
-  if (existsSync(target)) {
-    rmSync(target);
-    ok(`Removed ${c.dim(target)}`);
-  } else {
-    info("No ccx plugin found; nothing to remove.");
-  }
-  sh(["open", `swiftbar://refreshallplugins`]);
-  console.log(c.dim("SwiftBar itself was left installed (you may use it for other plugins)."));
+function buildApp(dest: string): void {
+  const macos = join(dest, "Contents", "MacOS");
+  mkdirSync(macos, { recursive: true });
+
+  // Bake the resolved ccx path into the source so the GUI app (minimal PATH)
+  // can always find it; if unknown (dev), the app falls back to a path search.
+  const baked = SWIFT_SRC.replaceAll("@@CCX_BIN@@", ccxBin());
+  const tmp = join(tmpdir(), `CCXBar-${process.pid}.swift`);
+  writeFileSync(tmp, baked);
+  const bin = join(macos, "CCXBar");
+  const r = sh(["swiftc", "-O", "-swift-version", "5", tmp, "-o", bin]);
+  rmSync(tmp, { force: true });
+  if (r.code !== 0) die("swiftc failed to build the menu bar app:\n" + r.err);
+
+  writeFileSync(join(dest, "Contents", "Info.plist"), INFO_PLIST);
+  sh(["codesign", "--force", "--deep", "--sign", "-", dest]); // ad-hoc, best-effort
 }
+
+function menubarUninstall(): void {
+  if (process.platform !== "darwin") die("The menu bar app is macOS-only.");
+  const dest = APP_PATH();
+  const bin = join(dest, "Contents", "MacOS", "CCXBar");
+  if (existsSync(bin)) sh([bin, "--disable-login"]); // deregister from Login Items
+  sh(["killall", "CCXBar"]);
+  if (existsSync(dest)) {
+    rmSync(dest, { recursive: true, force: true });
+    ok(`Removed ${c.dim(dest)}`);
+  } else {
+    info("CCXBar.app not found; nothing to remove.");
+  }
+}
+

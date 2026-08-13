@@ -1,6 +1,6 @@
 {
   "name": "ccx",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Claude Context eXchange — terminal-agnostic multi-account control plane for Claude Code (\"env + exec\")",
   "type": "module",
   "bin": {
@@ -9,6 +9,7 @@
   "scripts": {
     "ccx": "bun run src/index.ts",
     "build": "bun build --compile --outfile dist/ccx src/index.ts",
+    "embed": "bun scripts/embed-menubar.ts",
     "test": "bun test",
     "typecheck": "bun x tsc --noEmit",
     "check": "bun run typecheck && bun test"

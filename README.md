@@ -46,6 +46,7 @@ Two properties follow:
 - **[Claude Code](https://code.claude.com) CLI** ≥ 2.1.144 (config-dir-scoped credentials).
 - **macOS or Linux** (skills use symlinks; the `tmux` command needs `tmux`).
 - **[Bun](https://bun.sh) ≥ 1.0** to run from source or build — the prebuilt binaries need nothing.
+- *Optional:* the Swift toolchain (`xcode-select --install`) only if you want the macOS menu bar app.
 
 ## Install
 
@@ -131,20 +132,20 @@ bar. **One command sets everything up:**
 ccx menubar install
 ```
 
-That's it. It installs the menu-bar host ([SwiftBar](https://github.com/swiftbar/SwiftBar))
-via Homebrew if needed, drops in the plugin, points SwiftBar at it, adds it to
-your login items and launches it. The icon appears — no files to copy, no
-folders to configure. Remove it any time with `ccx menubar uninstall`.
+That builds **CCXBar** — a tiny native menu bar app — installs it to
+`~/Applications`, adds it to your Login Items and launches it. No third-party
+app, no plugin folders. Remove it any time with `ccx menubar uninstall`.
 
-> A menu-bar icon needs a lightweight host app to run; ccx uses SwiftBar for
-> that and drives it for you. Same bet as `ccx ui`: ccx just emits the data, the
-> host renders it — no second toolchain, no code signing.
+> Requires the Swift toolchain to build the app (`xcode-select --install`, a
+> one-time step). The `ccx` CLI itself needs none of this. A menu-bar icon needs
+> a native host app to run, so ccx ships one — same bet as `ccx ui`: `ccx
+> menubar` just emits JSON, the app renders it.
 
-The menu shows, per account, its plan and live session count (green = logged in),
-recent sessions across all accounts, and a usage summary. Clicking an item opens
-a **new terminal window** running the real interactive command:
+The menu shows, per account, its plan and live session count, recent sessions
+across all accounts, and a usage summary. Clicking an item opens a **new terminal
+window** running the real interactive command:
 
-- an account → `ccx use <account>`
+- an account → `ccx use <account>` (or `ccx login` if it's logged out)
 - a session → `ccx resume <id>` (auto-binds the owning account)
 - **Open ccx ui** → the full-screen picker
 
@@ -156,12 +157,19 @@ Pick which terminal opens on click (default Terminal.app):
 ```
 
 <details>
-<summary>Manual / xbar setup</summary>
+<summary>Build it yourself</summary>
 
-`ccx menubar` prints the raw [SwiftBar](https://github.com/swiftbar/SwiftBar)/[xbar](https://github.com/matryer/xbar)
-plugin, and `menubar/ccx.30s.sh` is a ready-made wrapper. To wire it by hand,
-copy that file into your plugin folder and make it executable (the `30s` in the
-name is the refresh interval — rename to taste). Clicks call `ccx open <args…>`.
+The app is a single Swift file — see `menubar/CCXBar.swift`. Build a standalone
+bundle without installing:
+
+```sh
+cd menubar && ./build.sh      # produces CCXBar.app
+open CCXBar.app
+```
+
+`ccx menubar` prints the JSON the app consumes; clicks call `ccx open <args…>`.
+The source is also embedded in the `ccx` binary (regenerate with
+`bun scripts/embed-menubar.ts`) so `ccx menubar install` works without the repo.
 
 </details>
 
@@ -264,7 +272,7 @@ ccx use                         # no profile -> resolves from the current dir, t
 | `ccx setting list\|edit` | Layered settings: shared base + per-profile overrides |
 | `ccx doctor` | Diagnose setup: identity, MCP, skills, plugins, settings |
 | `ccx usage` | Usage dashboard: launches, rate-limits, 14-day sparkline |
-| `ccx menubar` | Emit the macOS menu bar plugin (SwiftBar/xbar) |
+| `ccx menubar install` | Build & install the native macOS menu bar app |
 | `ccx sessions [--account X] [--all]` | Cross-account sessions |
 | `ccx resume [<sessionId>]` | Resume a session (auto-bind) |
 | `ccx tmux [<profile>...]` | tmux dashboard: default account, or the ones passed as args |
@@ -320,7 +328,7 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 - ✅ **Phase 6** — layered skills: shared vs per-profile (`skill`), via symlinks.
 - ✅ **Phase 7** — layered plugins + settings (`plugin`, `setting`) and `doctor`.
 - ✅ **Phase 8** — usage dashboard (`usage`, sparklines) + live-refreshing TUI with a Usage view.
-- ✅ **Phase 9** — macOS menu bar plugin (`menubar`, SwiftBar/xbar): accounts, sessions & usage a click away.
+- ✅ **Phase 9** — native macOS menu bar app (`menubar install`): accounts, sessions & usage a click away.
 
 ## Development
 

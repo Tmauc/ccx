@@ -47,7 +47,7 @@ ${c.bold("COMMANDS")}
   ${c.cyan("setting")} list|edit        Layered settings: shared base + per-profile overrides
   ${c.cyan("doctor")}                   Diagnose setup: identity, MCP, skills, plugins, settings
   ${c.cyan("usage")}                    Usage dashboard: launches, rate-limits, 14d sparkline
-  ${c.cyan("menubar install")}          Set up the macOS menu bar app in one command (SwiftBar)
+  ${c.cyan("menubar install")}          Build & install the native macOS menu bar app
   ${c.cyan("sessions")} [--account X]   List sessions across all accounts [--all]
   ${c.cyan("resume")} [<sessionId>]     Resume a session (auto-binds the right account)
   ${c.cyan("tmux")} [<profile>...]      tmux dashboard: default account, or the ones passed as args
