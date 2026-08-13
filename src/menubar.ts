@@ -163,6 +163,14 @@ function menubarInstall(): void {
   buildApp(dest);
   ok(`Installed ${c.dim(dest)}`);
 
+  // Register the Login Item explicitly so `install` always delivers it (the
+  // app's own first-launch heuristic is skipped once you've toggled it before).
+  const loginBin = join(dest, "Contents", "MacOS", "CCXBar");
+  const reg = sh([loginBin, "--enable-login"]);
+  if (reg.out && reg.out !== "enabled") {
+    info(`Login item: ${reg.out} (enable it in System Settings → General → Login Items if needed)`);
+  }
+
   sh(["open", dest]);
   console.log();
   ok("ccx is now in your menu bar. 🎉");
