@@ -332,6 +332,8 @@ state lives in `~/.config/ccx/state.json` (cooldown defaults to 15 min).
 
 ## Development
 
+Use Bun 1.3.10, the version pinned in `package.json` (CI reads it from there); npm is refused.
+
 ```sh
 bun run typecheck    # tsc --noEmit
 bun test             # unit + integration tests
@@ -341,6 +343,10 @@ bun run check        # typecheck + test
 No runtime dependencies; tests isolate their config into a temp dir (they never
 touch your real `~/.config/ccx`). CI runs typecheck + tests on every push; tagged
 `v*` commits cross-compile binaries for macOS/Linux and publish a release.
+
+`bunfig.toml` refuses package versions published less than 7 days ago and never runs
+install scripts. For an urgent security fix, list the package under
+`minimumReleaseAgeExcludes` in the PR that bumps it, and remove it once the 7 days are over.
 
 ## License
 
