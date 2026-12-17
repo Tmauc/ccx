@@ -1,2 +1,6 @@
+[install]
+minimumReleaseAge = 604800 # 7 days, in seconds
+ignoreScripts = true
+
 [test]
 preload = ["./test/setup.ts"]
