@@ -155,11 +155,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func updateIcon() {
         guard let button = statusItem.button else { return }
         let n = data?.loggedIn ?? 0
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
         let wanted = data?.icon ?? "cpu.fill"
-        let img = NSImage(systemSymbolName: wanted, accessibilityDescription: "ccx")
+        let base = NSImage(systemSymbolName: wanted, accessibilityDescription: "ccx")
             ?? NSImage(systemSymbolName: "cpu.fill", accessibilityDescription: "ccx")
-        if let img = img?.withSymbolConfiguration(config) {
+        // Minimal, Apple-recommended rendering: a template symbol image, no
+        // SymbolConfiguration and no manual resize (both mis-render in a status
+        // item on macOS 26 Tahoe). AppKit sizes it to the menu bar.
+        if let img = base {
             img.isTemplate = true
             button.image = img
             button.imagePosition = .imageLeading

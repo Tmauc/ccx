@@ -21,6 +21,8 @@ rm -f "$TMP"
 
 echo "› Bundling…"
 cp Info.plist "$APP/Contents/Info.plist"
+mkdir -p "$APP/Contents/Resources"
+cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # Ad-hoc code signature so macOS is happy launching it locally.
 codesign --force --deep --sign - "$APP" 2>/dev/null || true
